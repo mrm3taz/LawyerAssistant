@@ -1,0 +1,120 @@
+@inject ApiClient Api
+@inject Localizer L
+@inject TokenAuthStateProvider Auth
+
+<MudDialog>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+        }
+        <MudForm @ref="_form">
+            <MudTextField @bind-Value="Model.CaseNumber" Label="@L["Case.Number"]" Required="true"
+                          RequiredError="@L["Validation.Required"]" Disabled="IsEdit" Variant="Variant.Outlined" Class="mb-3" />
+            <MudTextField @bind-Value="Model.Title" Label="@L["Case.CaseTitle"]" Required="true"
+                          RequiredError="@L["Validation.Required"]" Variant="Variant.Outlined" Class="mb-3" />
+
+            @if (!IsEdit && !LockClient)
+            {
+                <MudSelect T="Guid" @bind-Value="Model.ClientId" Label="@L["Case.Client"]" Variant="Variant.Outlined" Class="mb-3">
+                    @foreach (var c in _clients)
+                    {
+                        <MudSelectItem Value="@c.Id">@c.FullName</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+
+            <MudTextField @bind-Value="Model.Court" Label="@L["Case.Court"]" Variant="Variant.Outlined" Class="mb-3" />
+
+            @if (IsEdit)
+            {
+                <MudSelect T="string" @bind-Value="Model.Status" Label="@L["Case.Status"]" Variant="Variant.Outlined" Class="mb-3">
+                    @foreach (var s in CaseStatuses.All)
+                    {
+                        <MudSelectItem Value="@s">@L["Status." + s]</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+
+            @if (Auth.IsAdmin && _lawyers.Count > 0)
+            {
+                <MudSelect T="Guid" @bind-Value="Model.LawyerId" Label="@L["Case.Lawyer"]" Variant="Variant.Outlined" Class="mb-3">
+                    @foreach (var u in _lawyers)
+                    {
+                        <MudSelectItem Value="@u.Id">@u.FullName</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+
+            <MudTextField @bind-Value="Model.Description" Label="@L["Case.Description"]" Lines="4" Variant="Variant.Outlined" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">@L["Common.Cancel"]</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="_busy">@L["Common.Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public CaseForm Model { get; set; } = new();
+    [Parameter] public bool IsEdit { get; set; }
+    [Parameter] public bool LockClient { get; set; }
+
+    private MudForm _form = default!;
+    private bool _busy;
+    private string? _error;
+    private List<ClientDto> _clients = new();
+    private List<UserDto> _lawyers = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!IsEdit && !LockClient)
+        {
+            var clients = await Api.GetAsync<List<ClientDto>>("api/clients");
+            if (clients.Ok) _clients = clients.Value ?? new();
+            else _error = clients.Error;
+        }
+
+        if (Auth.IsAdmin)
+        {
+            var users = await Api.GetAsync<List<UserDto>>("api/users");
+            if (users.Ok)
+                _lawyers = (users.Value ?? new())
+                    .Where(u => u.IsActive && u.Roles.Any(r => r == "Lawyer" || r == "Admin"))
+                    .ToList();
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SaveAsync()
+    {
+        await _form.ValidateAsync();
+        if (!_form.IsValid) return;
+
+        if (!IsEdit && Model.ClientId == Guid.Empty)
+        {
+            _error = L["Validation.ChooseClient"];
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+
+        ApiResult result = Model.Id is { } id
+            ? await Api.PutAsync($"api/cases/{id}", Model.ToUpdateRequest())
+            : await Api.PostAsync("api/cases", Model.ToCreateRequest());
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _error = result.Error ?? L["Common.Error"];
+            return;
+        }
+
+        MudDialog.Close(DialogResult.Ok(true));
+    }
+}
+

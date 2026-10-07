@@ -1,0 +1,10 @@
+@page "/not-found"
+@layout AuthLayout
+@attribute [AllowAnonymous]
+@inject Localizer L
+
+<MudPaper Class="pa-8 text-center" Elevation="6" Style="max-width:420px;">
+    <MudText Typo="Typo.h2" Class="page-title">404</MudText>
+    <MudText Class="mb-4">@L["Common.NotFound"]</MudText>
+    <MudButton Href="/" Variant="Variant.Filled" Color="Color.Primary">@L["Nav.Dashboard"]</MudButton>
+</MudPaper>

@@ -1,0 +1,104 @@
+@page "/login"
+@layout AuthLayout
+@attribute [AllowAnonymous]
+@inject ApiClient Api
+@inject TokenAuthStateProvider Auth
+@inject NavigationManager Nav
+@inject Localizer L
+
+<PageTitle>@L["Auth.Login"] - @L["App.Title"]</PageTitle>
+
+<MudPaper Elevation="8" Class="login-card pa-8">
+    <div class="text-center mb-6">
+        <div class="login-logo mb-3"><MudIcon Icon="@Icons.Material.Filled.Gavel" Size="Size.Large" /></div>
+        <h1 class="page-title" style="margin:0;font-size:1.8rem;">@L["App.Title"]</h1>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["App.Subtitle"]</MudText>
+    </div>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+    }
+
+    <MudTextField @bind-Value="_email" Label="@L["Auth.Email"]" InputType="InputType.Email" Immediate="true"
+                  Variant="Variant.Outlined" Class="mb-4" Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Filled.Email" OnKeyDown="OnKeyAsync" />
+
+    <MudTextField @bind-Value="_password" Label="@L["Auth.Password"]" Immediate="true" Variant="Variant.Outlined" Class="mb-6"
+                  InputType="@(_showPassword ? InputType.Text : InputType.Password)"
+                  Adornment="Adornment.End"
+                  AdornmentIcon="@(_showPassword ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                  OnAdornmentClick="TogglePassword" OnKeyDown="OnKeyAsync" />
+
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" FullWidth="true"
+               OnClick="SignInAsync" Disabled="_busy">
+        @if (_busy)
+        {
+            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mx-2" />
+        }
+        @L["Auth.SignIn"]
+    </MudButton>
+</MudPaper>
+
+@code {
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+
+    private string _email = "";
+    private string _password = "";
+    private bool _showPassword;
+    private bool _busy;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await Auth.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true)
+            Nav.NavigateTo("/", replace: true);
+    }
+
+    private void TogglePassword() => _showPassword = !_showPassword;
+
+    private async Task OnKeyAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await SignInAsync();
+    }
+
+    private async Task SignInAsync()
+    {
+        if (_busy) return;
+        _error = null;
+
+        if (string.IsNullOrWhiteSpace(_email) || string.IsNullOrEmpty(_password))
+        {
+            _error = L["Validation.Required"];
+            return;
+        }
+
+        _busy = true;
+        var result = await Api.LoginAsync(_email.Trim(), _password);
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _error = result.Status switch
+            {
+                401 => L["Auth.InvalidCredentials"],
+                423 => L["Auth.Locked"],
+                _ => result.Error ?? L["Common.Error"]
+            };
+            return;
+        }
+
+        await Auth.LoginAsync(result.Value);
+        Nav.NavigateTo(SafeReturnUrl(), replace: true);
+    }
+
+    // Only allow local paths, never a link to another site.
+    private string SafeReturnUrl()
+    {
+        var r = ReturnUrl;
+        if (string.IsNullOrWhiteSpace(r) || r.Contains("://") || r.StartsWith("//") || r.StartsWith("\\"))
+            return "/";
+        return "/" + r.TrimStart('/');
+    }
+}

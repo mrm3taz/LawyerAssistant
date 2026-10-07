@@ -1,0 +1,7 @@
+@inject Localizer L
+
+<MudNavMenu Class="mt-2">
+    <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">@L["Nav.Dashboard"]</MudNavLink>
+    <MudNavLink Href="/clients" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.People">@L["Nav.Clients"]</MudNavLink>
+    <MudNavLink Href="/cases" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Gavel">@L["Nav.Cases"]</MudNavLink>
+</MudNavMenu>

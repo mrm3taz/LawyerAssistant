@@ -1,0 +1,11 @@
+C:\LawyerAssistant\src\LawyerAssistant.Contracts\bin\Debug\net10.0\LawyerAssistant.Contracts.deps.json
+C:\LawyerAssistant\src\LawyerAssistant.Contracts\bin\Debug\net10.0\LawyerAssistant.Contracts.dll
+C:\LawyerAssistant\src\LawyerAssistant.Contracts\bin\Debug\net10.0\LawyerAssistant.Contracts.pdb
+C:\LawyerAssistant\src\LawyerAssistant.Contracts\obj\Debug\net10.0\LawyerAssistant.Contracts.GeneratedMSBuildEditorConfig.editorconfig
+C:\LawyerAssistant\src\LawyerAssistant.Contracts\obj\Debug\net10.0\LawyerAssistant.Contracts.AssemblyInfoInputs.cache
+C:\LawyerAssistant\src\LawyerAssistant.Contracts\obj\Debug\net10.0\LawyerAssistant.Contracts.AssemblyInfo.cs
+C:\LawyerAssistant\src\LawyerAssistant.Contracts\obj\Debug\net10.0\LawyerAssistant.Contracts.csproj.CoreCompileInputs.cache
+C:\LawyerAssistant\src\LawyerAssistant.Contracts\obj\Debug\net10.0\LawyerAssistant.Contracts.dll
+C:\LawyerAssistant\src\LawyerAssistant.Contracts\obj\Debug\net10.0\refint\LawyerAssistant.Contracts.dll
+C:\LawyerAssistant\src\LawyerAssistant.Contracts\obj\Debug\net10.0\LawyerAssistant.Contracts.pdb
+C:\LawyerAssistant\src\LawyerAssistant.Contracts\obj\Debug\net10.0\ref\LawyerAssistant.Contracts.dll

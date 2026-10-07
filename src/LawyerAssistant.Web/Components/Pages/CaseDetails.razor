@@ -1,0 +1,201 @@
+@page "/cases/{Id:guid}"
+@inject ApiClient Api
+@inject Localizer L
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+@inject TokenAuthStateProvider Auth
+
+<PageTitle>@(_case?.CaseNumber ?? L["Case.Title"]) - @L["App.Title"]</PageTitle>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Secondary" />
+}
+else if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+    <MudButton Href="/cases" Variant="Variant.Outlined">@L["Common.Back"]</MudButton>
+}
+else if (_case is not null)
+{
+    <div class="d-flex align-center flex-wrap mb-4">
+        <MudIconButton Icon="@(L.IsRtl ? Icons.Material.Filled.ArrowForward : Icons.Material.Filled.ArrowBack)" Href="/cases" />
+        <div class="mx-2">
+            <MudText Typo="Typo.overline" Class="mud-text-secondary">@_case.CaseNumber</MudText>
+            <MudText Typo="Typo.h4" Class="page-title">@_case.Title</MudText>
+        </div>
+        <StatusChip Status="@_case.Status" />
+        <MudSpacer />
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Edit" OnClick="EditAsync" Class="mx-1">
+            @L["Common.Edit"]
+        </MudButton>
+        @if (Auth.IsAdmin)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">
+                @L["Common.Delete"]
+            </MudButton>
+        }
+    </div>
+
+    <MudTabs Elevation="1" Rounded="true" TabPanelsClass="pa-4">
+        <MudTabPanel Text="@L["Case.Overview"]">
+            <MudGrid>
+                <MudItem xs="12" sm="6" md="4">
+                    <InfoItem Label="@L["Case.Client"]">
+                        <MudLink Href="@($"/clients/{_case.ClientId}")">@_case.ClientName</MudLink>
+                    </InfoItem>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="4">
+                    <InfoItem Label="@L["Case.Court"]" Value="@_case.Court" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="4">
+                    <InfoItem Label="@L["Case.Lawyer"]" Value="@UserName(_case.ResponsibleLawyerId)" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["Case.Description"]</MudText>
+                    <MudText Class="note-text">@(string.IsNullOrWhiteSpace(_case.Description) ? "-" : _case.Description)</MudText>
+                </MudItem>
+            </MudGrid>
+        </MudTabPanel>
+
+        <MudTabPanel Text="@($"{L["Case.Notes"]} ({_case.Notes.Count})")">
+            <MudTextField @bind-Value="_newNote" Placeholder="@L["Case.NoteHint"]" Lines="3" Variant="Variant.Outlined" Class="mb-2" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddNoteAsync" Disabled="@(_noteBusy || string.IsNullOrWhiteSpace(_newNote))" Class="mb-4">
+                @L["Case.AddNote"]
+            </MudButton>
+
+            @if (_case.Notes.Count == 0)
+            {
+                <MudText Class="mud-text-secondary">@L["Case.NoNotes"]</MudText>
+            }
+            @foreach (var n in _case.Notes)
+            {
+                <MudPaper Outlined="true" Class="pa-3 mb-3">
+                    <div class="d-flex align-center">
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                            @UserName(n.AuthorId) &middot; @Fmt.When(n.CreatedAtUtc)
+                        </MudText>
+                        <MudSpacer />
+                        @if (Auth.IsAdmin || n.AuthorId == Auth.Session?.UserId)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                                           OnClick="@(() => DeleteNoteAsync(n))" />
+                        }
+                    </div>
+                    <MudText Class="note-text mt-1">@n.Text</MudText>
+                </MudPaper>
+            }
+        </MudTabPanel>
+    </MudTabs>
+}
+
+@code {
+    private static readonly DialogOptions DialogOpts = new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+
+    [Parameter] public Guid Id { get; set; }
+
+    private CaseDetailsDto? _case;
+    private Dictionary<Guid, string> _users = new();
+    private string _newNote = "";
+    private bool _noteBusy;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        var caseTask = Api.GetAsync<CaseDetailsDto>($"api/cases/{Id}");
+        var usersTask = Api.GetAsync<List<UserDto>>("api/users");
+        await Task.WhenAll(caseTask, usersTask);
+
+        var result = await caseTask;
+        var users = await usersTask;
+
+        if (result.Ok) _case = result.Value;
+        else _error = result.Error ?? L["Common.Error"];
+
+        if (users.Ok) _users = (users.Value ?? new()).ToDictionary(u => u.Id, u => u.FullName);
+
+        _loading = false;
+    }
+
+    private string UserName(Guid? id) => id is { } g && _users.TryGetValue(g, out var name) ? name : "-";
+
+    private async Task EditAsync()
+    {
+        if (_case is null) return;
+
+        var parameters = new DialogParameters<CaseDialog>
+        {
+            { x => x.Model, CaseForm.From(_case) },
+            { x => x.IsEdit, true }
+        };
+        var dialog = await Dialogs.ShowAsync<CaseDialog>(L["Case.Edit"], parameters, DialogOpts);
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false })
+        {
+            Snackbar.Add(L["Common.Saved"], Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            L["Common.ConfirmDelete"], L["Case.DeleteConfirm"],
+            yesText: L["Common.Delete"], cancelText: L["Common.Cancel"]);
+        if (confirmed != true) return;
+
+        var result = await Api.DeleteAsync($"api/cases/{Id}");
+        if (!result.Ok)
+        {
+            Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+            return;
+        }
+
+        Snackbar.Add(L["Common.Deleted"], Severity.Success);
+        Nav.NavigateTo("/cases");
+    }
+
+    private async Task AddNoteAsync()
+    {
+        if (_case is null || string.IsNullOrWhiteSpace(_newNote)) return;
+
+        _noteBusy = true;
+        var result = await Api.PostAsync<CaseNoteDto>($"api/cases/{Id}/notes", new AddNoteRequest(_newNote.Trim()));
+        _noteBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+            return;
+        }
+
+        _case.Notes.Insert(0, result.Value);
+        _newNote = "";
+    }
+
+    private async Task DeleteNoteAsync(CaseNoteDto note)
+    {
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            L["Common.ConfirmDelete"], L["Case.DeleteNoteConfirm"],
+            yesText: L["Common.Delete"], cancelText: L["Common.Cancel"]);
+        if (confirmed != true) return;
+
+        var result = await Api.DeleteAsync($"api/cases/{Id}/notes/{note.Id}");
+        if (!result.Ok)
+        {
+            Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+            return;
+        }
+
+        _case?.Notes.Remove(note);
+    }
+}
+

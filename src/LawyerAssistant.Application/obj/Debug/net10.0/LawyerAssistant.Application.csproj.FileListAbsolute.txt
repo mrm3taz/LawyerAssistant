@@ -1,0 +1,17 @@
+C:\LawyerAssistant\src\LawyerAssistant.Application\obj\Debug\net10.0\LawyerAssistant.Application.csproj.AssemblyReference.cache
+C:\LawyerAssistant\src\LawyerAssistant.Application\obj\Debug\net10.0\LawyerAssistant.Application.GeneratedMSBuildEditorConfig.editorconfig
+C:\LawyerAssistant\src\LawyerAssistant.Application\obj\Debug\net10.0\LawyerAssistant.Application.AssemblyInfoInputs.cache
+C:\LawyerAssistant\src\LawyerAssistant.Application\obj\Debug\net10.0\LawyerAssistant.Application.AssemblyInfo.cs
+C:\LawyerAssistant\src\LawyerAssistant.Application\obj\Debug\net10.0\LawyerAssistant.Application.csproj.CoreCompileInputs.cache
+C:\LawyerAssistant\src\LawyerAssistant.Application\bin\Debug\net10.0\LawyerAssistant.Application.deps.json
+C:\LawyerAssistant\src\LawyerAssistant.Application\bin\Debug\net10.0\LawyerAssistant.Application.dll
+C:\LawyerAssistant\src\LawyerAssistant.Application\bin\Debug\net10.0\LawyerAssistant.Application.pdb
+C:\LawyerAssistant\src\LawyerAssistant.Application\bin\Debug\net10.0\LawyerAssistant.Contracts.dll
+C:\LawyerAssistant\src\LawyerAssistant.Application\bin\Debug\net10.0\LawyerAssistant.Domain.dll
+C:\LawyerAssistant\src\LawyerAssistant.Application\bin\Debug\net10.0\LawyerAssistant.Domain.pdb
+C:\LawyerAssistant\src\LawyerAssistant.Application\bin\Debug\net10.0\LawyerAssistant.Contracts.pdb
+C:\LawyerAssistant\src\LawyerAssistant.Application\obj\Debug\net10.0\LawyerAs.FA28E4C3.Up2Date
+C:\LawyerAssistant\src\LawyerAssistant.Application\obj\Debug\net10.0\LawyerAssistant.Application.dll
+C:\LawyerAssistant\src\LawyerAssistant.Application\obj\Debug\net10.0\refint\LawyerAssistant.Application.dll
+C:\LawyerAssistant\src\LawyerAssistant.Application\obj\Debug\net10.0\LawyerAssistant.Application.pdb
+C:\LawyerAssistant\src\LawyerAssistant.Application\obj\Debug\net10.0\ref\LawyerAssistant.Application.dll

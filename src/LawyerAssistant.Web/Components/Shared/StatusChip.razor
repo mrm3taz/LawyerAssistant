@@ -1,0 +1,18 @@
+@inject Localizer L
+
+<MudChip T="string" Size="Size.Small" Color="@ChipColor" Variant="Variant.Filled">@L["Status." + Status]</MudChip>
+
+@code {
+    [Parameter] public string Status { get; set; } = "";
+
+    private Color ChipColor => Status switch
+    {
+        "Open" => Color.Info,
+        "InProgress" => Color.Primary,
+        "OnHold" => Color.Warning,
+        "Won" => Color.Success,
+        "Lost" => Color.Error,
+        "Settled" => Color.Secondary,
+        _ => Color.Default
+    };
+}

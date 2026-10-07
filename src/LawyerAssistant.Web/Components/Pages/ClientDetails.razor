@@ -1,0 +1,134 @@
+@page "/clients/{Id:guid}"
+@inject ApiClient Api
+@inject Localizer L
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>@(_client?.FullName ?? L["Client.Title"]) - @L["App.Title"]</PageTitle>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Secondary" />
+}
+else if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+    <MudButton Href="/clients" Variant="Variant.Outlined">@L["Common.Back"]</MudButton>
+}
+else if (_client is not null)
+{
+    <div class="d-flex align-center flex-wrap mb-4">
+        <MudIconButton Icon="@(L.IsRtl ? Icons.Material.Filled.ArrowForward : Icons.Material.Filled.ArrowBack)" Href="/clients" />
+        <MudText Typo="Typo.h4" Class="page-title mx-2">@_client.FullName</MudText>
+        <MudChip T="string" Size="Size.Small" Color="Color.Secondary">@L["ClientType." + _client.Type]</MudChip>
+        <MudSpacer />
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Edit" OnClick="EditAsync" Class="mx-1">
+            @L["Common.Edit"]
+        </MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NewCaseAsync">
+            @L["Case.New"]
+        </MudButton>
+    </div>
+
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4" Elevation="1">
+                <MudText Typo="Typo.h6" Class="mb-3">@L["Client.Info"]</MudText>
+                <InfoItem Label="@L["Client.Email"]" Value="@_client.Email" />
+                <InfoItem Label="@L["Client.Phone"]" Value="@_client.Phone" />
+                <InfoItem Label="@L["Client.NationalId"]" Value="@_client.NationalId" />
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="8">
+            <MudPaper Class="pa-4" Elevation="1">
+                <MudText Typo="Typo.h6" Class="mb-2">@L["Client.Cases"] (@_client.Cases.Count)</MudText>
+                @if (_client.Cases.Count == 0)
+                {
+                    <MudText Class="mud-text-secondary">@L["Dashboard.NoCases"]</MudText>
+                }
+                else
+                {
+                    <MudSimpleTable Dense="true" Hover="true" Elevation="0">
+                        <thead>
+                            <tr>
+                                <th>@L["Case.Number"]</th>
+                                <th>@L["Case.CaseTitle"]</th>
+                                <th>@L["Case.Court"]</th>
+                                <th>@L["Case.Status"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in _client.Cases)
+                            {
+                                <tr>
+                                    <td><MudLink Href="@($"/cases/{c.Id}")">@c.CaseNumber</MudLink></td>
+                                    <td>@c.Title</td>
+                                    <td>@c.Court</td>
+                                    <td><StatusChip Status="@c.Status" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private static readonly DialogOptions DialogOpts = new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+
+    [Parameter] public Guid Id { get; set; }
+
+    private ClientDetailsDto? _client;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        var result = await Api.GetAsync<ClientDetailsDto>($"api/clients/{Id}");
+        if (result.Ok) _client = result.Value;
+        else _error = result.Error ?? L["Common.Error"];
+
+        _loading = false;
+    }
+
+    private async Task EditAsync()
+    {
+        if (_client is null) return;
+
+        var parameters = new DialogParameters<ClientDialog> { { x => x.Model, ClientForm.From(_client) } };
+        var dialog = await Dialogs.ShowAsync<ClientDialog>(L["Client.Edit"], parameters, DialogOpts);
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false })
+        {
+            Snackbar.Add(L["Common.Saved"], Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task NewCaseAsync()
+    {
+        if (_client is null) return;
+
+        var parameters = new DialogParameters<CaseDialog>
+        {
+            { x => x.Model, new CaseForm { ClientId = _client.Id } },
+            { x => x.LockClient, true }
+        };
+        var dialog = await Dialogs.ShowAsync<CaseDialog>(L["Case.New"], parameters, DialogOpts);
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false })
+        {
+            Snackbar.Add(L["Common.Saved"], Severity.Success);
+            await LoadAsync();
+        }
+    }
+}

@@ -1,0 +1,14 @@
+@inject Localizer L
+@inject NavigationManager Nav
+
+<MudButton Color="Color.Inherit" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Language" OnClick="SwitchAsync">
+    @(L.IsRtl ? "English" : "العربية")
+</MudButton>
+
+@code {
+    private async Task SwitchAsync()
+    {
+        await L.SetLanguageAsync(L.IsRtl ? "en" : "ar");
+        Nav.NavigateTo(Nav.Uri, forceLoad: true);   // reload so every page picks up the new language
+    }
+}

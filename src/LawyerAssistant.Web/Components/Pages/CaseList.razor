@@ -1,0 +1,122 @@
+@page "/cases"
+@inject ApiClient Api
+@inject Localizer L
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>@L["Case.Title"] - @L["App.Title"]</PageTitle>
+
+<div class="d-flex align-center mb-4">
+    <MudText Typo="Typo.h4" Class="page-title">@L["Case.Title"]</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateAsync">
+        @L["Case.New"]
+    </MudButton>
+</div>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+}
+
+<MudPaper Elevation="1" Class="pa-2">
+    <MudTable Items="_cases" Hover="true" Loading="_loading" Filter="MatchesFilter" Dense="true">
+        <ToolBarContent>
+            <MudTextField @bind-Value="_search" Placeholder="@L["Case.SearchHint"]" Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search" Immediate="true"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Class="mx-2" />
+            <MudSelect T="string" @bind-Value="_statusFilter" Label="@L["Case.Status"]" Variant="Variant.Outlined"
+                       Margin="Margin.Dense" Class="status-filter">
+                <MudSelectItem Value="@("")">@L["Common.All"]</MudSelectItem>
+                @foreach (var s in CaseStatuses.All)
+                {
+                    <MudSelectItem Value="@s">@L["Status." + s]</MudSelectItem>
+                }
+            </MudSelect>
+        </ToolBarContent>
+        <HeaderContent>
+            <MudTh>@L["Case.Number"]</MudTh>
+            <MudTh>@L["Case.CaseTitle"]</MudTh>
+            <MudTh>@L["Case.Client"]</MudTh>
+            <MudTh>@L["Case.Court"]</MudTh>
+            <MudTh>@L["Case.Status"]</MudTh>
+            <MudTh>@L["Case.Lawyer"]</MudTh>
+            <MudTh>@L["Common.Created"]</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="@L["Case.Number"]"><MudLink Href="@($"/cases/{context.Id}")">@context.CaseNumber</MudLink></MudTd>
+            <MudTd DataLabel="@L["Case.CaseTitle"]">@context.Title</MudTd>
+            <MudTd DataLabel="@L["Case.Client"]"><MudLink Href="@($"/clients/{context.ClientId}")">@context.ClientName</MudLink></MudTd>
+            <MudTd DataLabel="@L["Case.Court"]">@context.Court</MudTd>
+            <MudTd DataLabel="@L["Case.Status"]"><StatusChip Status="@context.Status" /></MudTd>
+            <MudTd DataLabel="@L["Case.Lawyer"]">@LawyerName(context.ResponsibleLawyerId)</MudTd>
+            <MudTd DataLabel="@L["Common.Created"]">@Fmt.Date(context.CreatedAtUtc)</MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Class="pa-4">@L["Common.NoData"]</MudText>
+        </NoRecordsContent>
+        <PagerContent>
+            <MudTablePager RowsPerPageString="@L["Common.RowsPerPage"]" PageSizeOptions="new int[] { 10, 25, 50 }" />
+        </PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private static readonly DialogOptions DialogOpts = new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+
+    private List<CaseListItemDto> _cases = new();
+    private Dictionary<Guid, string> _users = new();
+    private string _search = "";
+    private string _statusFilter = "";
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        var casesTask = Api.GetAsync<List<CaseListItemDto>>("api/cases");
+        var usersTask = Api.GetAsync<List<UserDto>>("api/users");
+        await Task.WhenAll(casesTask, usersTask);
+
+        var cases = await casesTask;
+        var users = await usersTask;
+
+        if (cases.Ok) _cases = cases.Value ?? new();
+        else _error = cases.Error ?? L["Common.Error"];
+
+        if (users.Ok) _users = (users.Value ?? new()).ToDictionary(u => u.Id, u => u.FullName);
+
+        _loading = false;
+    }
+
+    private string LawyerName(Guid id) => _users.TryGetValue(id, out var name) ? name : "-";
+
+    private bool MatchesFilter(CaseListItemDto c)
+    {
+        if (!string.IsNullOrEmpty(_statusFilter) && c.Status != _statusFilter) return false;
+        if (string.IsNullOrWhiteSpace(_search)) return true;
+
+        var s = _search.Trim();
+        return c.CaseNumber.Contains(s, StringComparison.OrdinalIgnoreCase)
+            || c.Title.Contains(s, StringComparison.OrdinalIgnoreCase)
+            || c.ClientName.Contains(s, StringComparison.OrdinalIgnoreCase)
+            || (c.Court?.Contains(s, StringComparison.OrdinalIgnoreCase) == true);
+    }
+
+    private async Task CreateAsync()
+    {
+        var parameters = new DialogParameters<CaseDialog> { { x => x.Model, new CaseForm() } };
+        var dialog = await Dialogs.ShowAsync<CaseDialog>(L["Case.New"], parameters, DialogOpts);
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false })
+        {
+            Snackbar.Add(L["Common.Saved"], Severity.Success);
+            await LoadAsync();
+        }
+    }
+}

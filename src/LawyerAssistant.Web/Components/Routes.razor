@@ -1,0 +1,48 @@
+@inject Localizer L
+
+@if (!_ready)
+{
+    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#14213D;">
+        <div style="color:#B08D3C;font-family:serif;font-size:1.4rem;">Lawyer Assistant</div>
+    </div>
+}
+else
+{
+    <MudRTLProvider RightToLeft="@L.IsRtl">
+        <MudThemeProvider Theme="AppTheme.Theme" />
+        <MudPopoverProvider />
+        <MudDialogProvider />
+        <MudSnackbarProvider />
+
+        <Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+            <Found Context="routeData">
+                <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)">
+                    <NotAuthorized>
+                        @if (context.User.Identity?.IsAuthenticated != true)
+                        {
+                            <RedirectToLogin />
+                        }
+                        else
+                        {
+                            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">@L["Common.AccessDenied"]</MudAlert>
+                        }
+                    </NotAuthorized>
+                    <Authorizing>
+                        <MudProgressLinear Indeterminate="true" Color="Color.Secondary" />
+                    </Authorizing>
+                </AuthorizeRouteView>
+                <FocusOnNavigate RouteData="routeData" Selector="h1" />
+            </Found>
+        </Router>
+    </MudRTLProvider>
+}
+
+@code {
+    private bool _ready;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await L.InitializeAsync();
+        _ready = true;
+    }
+}

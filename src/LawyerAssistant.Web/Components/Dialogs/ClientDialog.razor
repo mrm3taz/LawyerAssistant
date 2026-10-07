@@ -1,0 +1,62 @@
+@inject ApiClient Api
+@inject Localizer L
+
+<MudDialog>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+        }
+        <MudForm @ref="_form">
+            <MudTextField @bind-Value="Model.FullName" Label="@L["Client.FullName"]" Required="true"
+                          RequiredError="@L["Validation.Required"]" Variant="Variant.Outlined" Class="mb-3" />
+            <MudSelect T="string" @bind-Value="Model.Type" Label="@L["Client.Type"]" Variant="Variant.Outlined" Class="mb-3">
+                <MudSelectItem Value="@("Individual")">@L["ClientType.Individual"]</MudSelectItem>
+                <MudSelectItem Value="@("Company")">@L["ClientType.Company"]</MudSelectItem>
+            </MudSelect>
+            <MudTextField @bind-Value="Model.Email" Label="@L["Client.Email"]" InputType="InputType.Email"
+                          Variant="Variant.Outlined" Class="mb-3" />
+            <MudTextField @bind-Value="Model.Phone" Label="@L["Client.Phone"]" Variant="Variant.Outlined" Class="mb-3" />
+            <MudTextField @bind-Value="Model.NationalId" Label="@L["Client.NationalId"]" Variant="Variant.Outlined" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">@L["Common.Cancel"]</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="_busy">@L["Common.Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public ClientForm Model { get; set; } = new();
+
+    private MudForm _form = default!;
+    private bool _busy;
+    private string? _error;
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SaveAsync()
+    {
+        await _form.ValidateAsync();
+        if (!_form.IsValid) return;
+
+        _busy = true;
+        _error = null;
+
+        ApiResult result = Model.Id is { } id
+            ? await Api.PutAsync($"api/clients/{id}", Model.ToRequest())
+            : await Api.PostAsync("api/clients", Model.ToRequest());
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _error = result.Error ?? L["Common.Error"];
+            return;
+        }
+
+        MudDialog.Close(DialogResult.Ok(true));
+    }
+}
+

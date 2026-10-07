@@ -1,0 +1,59 @@
+html, body {
+    font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif;
+    background: #F5F3EC;
+}
+
+.mud-typography, .mud-button-root, .mud-input, .mud-input-label, .mud-table, .mud-nav-link, .mud-menu-item {
+    font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif !important;
+}
+
+h1:focus { outline: none; }
+
+.page-title {
+    font-family: 'Playfair Display', 'Cairo', serif !important;
+    color: #14213D;
+    font-weight: 700;
+}
+
+.brand { letter-spacing: .3px; }
+
+.stat-card { border-top: 3px solid #B08D3C; }
+
+.note-text { white-space: pre-wrap; word-break: break-word; }
+
+.status-filter { max-width: 220px; }
+
+/* Login */
+.auth-bg {
+    min-height: 100vh;
+    background: linear-gradient(135deg, #0C1730 0%, #14213D 55%, #1E2F57 100%);
+    color: #fff;
+    position: relative;
+}
+.auth-lang { position: absolute; top: 12px; inset-inline-end: 16px; }
+.auth-center {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+.login-card { width: 420px; max-width: 94vw; border-top: 4px solid #B08D3C; color: #1B2433; }
+.login-logo {
+    width: 64px; height: 64px; border-radius: 50%;
+    background: #14213D; color: #B08D3C;
+    display: inline-flex; align-items: center; justify-content: center;
+}
+
+#blazor-error-ui {
+    background: #FFF3CD;
+    bottom: 0;
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+    display: none;
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 2000;
+}
+#blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: 0.75rem; top: 0.5rem; }

@@ -1,0 +1,60 @@
+﻿@inherits LayoutComponentBase
+@inject TokenAuthStateProvider Auth
+@inject Localizer L
+@inject NavigationManager Nav
+
+<AuthorizeView Context="authState">
+    <Authorized>
+<MudLayout>
+    <MudAppBar Elevation="1" Dense="true">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="ToggleDrawer" />
+        <MudIcon Icon="@Icons.Material.Filled.Gavel" Color="Color.Secondary" Class="mx-2" />
+        <MudText Typo="Typo.h6" Class="brand">@L["App.Title"]</MudText>
+        <MudSpacer />
+        <LanguageSwitch />
+        <MudMenu>
+            <ActivatorContent>
+                <MudButton Color="Color.Inherit" StartIcon="@Icons.Material.Filled.AccountCircle">@Auth.Session?.FullName</MudButton>
+            </ActivatorContent>
+            <ChildContent>
+                <MudMenuItem Disabled="true">@RoleText</MudMenuItem>
+                <MudMenuItem Icon="@Icons.Material.Filled.Logout" OnClick="LogoutAsync">@L["Auth.Logout"]</MudMenuItem>
+            </ChildContent>
+        </MudMenu>
+    </MudAppBar>
+
+    <MudDrawer @bind-Open="_drawerOpen" Elevation="1" ClipMode="DrawerClipMode.Always">
+        <NavMenu />
+    </MudDrawer>
+
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-6">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+    </Authorized>
+    <NotAuthorized>
+        <RedirectToLogin />
+    </NotAuthorized>
+    <Authorizing>
+        <MudProgressLinear Indeterminate="true" Color="Color.Secondary" />
+    </Authorizing>
+</AuthorizeView>
+
+@code {
+    private bool _drawerOpen = true;
+
+    private string RoleText =>
+        string.Join(", ", (Auth.Session?.Roles ?? new List<string>()).Select(r => L["Role." + r]));
+
+    private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
+
+    private async Task LogoutAsync()
+    {
+        await Auth.LogoutAsync();
+        Nav.NavigateTo("/login");
+    }
+}
+
+

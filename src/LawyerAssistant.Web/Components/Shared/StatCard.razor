@@ -1,0 +1,17 @@
+<MudPaper Class="stat-card pa-4" Elevation="1">
+    <div class="d-flex align-center">
+        <MudAvatar Color="Color.Secondary" Variant="Variant.Filled" Class="mx-3">
+            <MudIcon Icon="@Icon" />
+        </MudAvatar>
+        <div>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">@Title</MudText>
+            <MudText Typo="Typo.h4">@Value</MudText>
+        </div>
+    </div>
+</MudPaper>
+
+@code {
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public string Icon { get; set; } = Icons.Material.Filled.Info;
+}
