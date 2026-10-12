@@ -5,6 +5,7 @@
 @inject ISnackbar Snackbar
 @inject NavigationManager Nav
 @inject TokenAuthStateProvider Auth
+@inject IJSRuntime Js
 
 <PageTitle>@(_case?.CaseNumber ?? L["Case.Title"]) - @L["App.Title"]</PageTitle>
 
@@ -27,9 +28,12 @@ else if (_case is not null)
         </div>
         <StatusChip Status="@_case.Status" />
         <MudSpacer />
-        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Edit" OnClick="EditAsync" Class="mx-1">
-            @L["Common.Edit"]
-        </MudButton>
+        @if (IsStaff)
+        {
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Edit" OnClick="EditAsync" Class="mx-1">
+                @L["Common.Edit"]
+            </MudButton>
+        }
         @if (Auth.IsAdmin)
         {
             <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">
@@ -39,18 +43,27 @@ else if (_case is not null)
     </div>
 
     <MudTabs Elevation="1" Rounded="true" TabPanelsClass="pa-4">
+
+        @* ---------- Overview ---------- *@
         <MudTabPanel Text="@L["Case.Overview"]">
             <MudGrid>
                 <MudItem xs="12" sm="6" md="4">
                     <InfoItem Label="@L["Case.Client"]">
-                        <MudLink Href="@($"/clients/{_case.ClientId}")">@_case.ClientName</MudLink>
+                        @if (IsStaff)
+                        {
+                            <MudLink Href="@($"/clients/{_case.ClientId}")">@_case.ClientName</MudLink>
+                        }
+                        else
+                        {
+                            @_case.ClientName
+                        }
                     </InfoItem>
                 </MudItem>
                 <MudItem xs="12" sm="6" md="4">
                     <InfoItem Label="@L["Case.Court"]" Value="@_case.Court" />
                 </MudItem>
                 <MudItem xs="12" sm="6" md="4">
-                    <InfoItem Label="@L["Case.Lawyer"]" Value="@UserName(_case.ResponsibleLawyerId)" />
+                    <InfoItem Label="@L["Case.Lawyer"]" Value="@_case.ResponsibleLawyerName" />
                 </MudItem>
                 <MudItem xs="12">
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["Case.Description"]</MudText>
@@ -59,11 +72,19 @@ else if (_case is not null)
             </MudGrid>
         </MudTabPanel>
 
+        @* ---------- Notes ---------- *@
         <MudTabPanel Text="@($"{L["Case.Notes"]} ({_case.Notes.Count})")">
-            <MudTextField @bind-Value="_newNote" Placeholder="@L["Case.NoteHint"]" Lines="3" Variant="Variant.Outlined" Class="mb-2" />
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddNoteAsync" Disabled="@(_noteBusy || string.IsNullOrWhiteSpace(_newNote))" Class="mb-4">
-                @L["Case.AddNote"]
-            </MudButton>
+            @if (IsStaff)
+            {
+                <MudTextField @bind-Value="_newNote" Placeholder="@L["Case.NoteHint"]" Lines="3" Variant="Variant.Outlined" Class="mb-2" />
+                <div class="d-flex align-center flex-wrap mb-4">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddNoteAsync"
+                               Disabled="@(_noteBusy || string.IsNullOrWhiteSpace(_newNote))">
+                        @L["Case.AddNote"]
+                    </MudButton>
+                    <MudCheckBox @bind-Value="_shareNote" Label="@L["Case.ShareWithClient"]" Class="mx-3" />
+                </div>
+            }
 
             @if (_case.Notes.Count == 0)
             {
@@ -72,59 +93,194 @@ else if (_case is not null)
             @foreach (var n in _case.Notes)
             {
                 <MudPaper Outlined="true" Class="pa-3 mb-3">
-                    <div class="d-flex align-center">
+                    <div class="d-flex align-center flex-wrap">
                         <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                            @UserName(n.AuthorId) &middot; @Fmt.When(n.CreatedAtUtc)
+                            @n.AuthorName &middot; @Fmt.When(n.CreatedAtUtc)
                         </MudText>
-                        <MudSpacer />
-                        @if (Auth.IsAdmin || n.AuthorId == Auth.Session?.UserId)
+                        @if (IsStaff)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
-                                           OnClick="@(() => DeleteNoteAsync(n))" />
+                            <MudChip T="string" Size="Size.Small" Class="mx-2" Color="@(n.IsSharedWithClient ? Color.Success : Color.Default)">
+                                @(n.IsSharedWithClient ? L["Case.SharedWithClient"] : L["Case.Internal"])
+                            </MudChip>
+                        }
+                        <MudSpacer />
+                        @if (IsStaff)
+                        {
+                            <MudIconButton Icon="@(n.IsSharedWithClient ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                           Size="Size.Small" title="@L["Case.ShareWithClient"]"
+                                           OnClick="@(() => ToggleNoteSharingAsync(n))" />
+                            @if (Auth.IsAdmin || n.AuthorId == Auth.Session?.UserId)
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                                               OnClick="@(() => DeleteNoteAsync(n))" />
+                            }
                         }
                     </div>
                     <MudText Class="note-text mt-1">@n.Text</MudText>
                 </MudPaper>
             }
         </MudTabPanel>
+
+        @* ---------- Files ---------- *@
+        <MudTabPanel Text="@($"{L["Case.Files"]} ({_docs.Count})")">
+            @if (IsStaff)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile"
+                           OnClick="UploadNewAsync" Class="mb-4">
+                    @L["Doc.Upload"]
+                </MudButton>
+            }
+
+            @if (_docs.Count == 0)
+            {
+                <MudText Class="mud-text-secondary">@L["Doc.NoDocs"]</MudText>
+            }
+
+            @foreach (var d in _docs)
+            {
+                var latest = d.Versions[0];
+                <MudPaper Outlined="true" Class="pa-3 mb-3">
+                    <div class="d-flex align-center flex-wrap">
+                        <MudIcon Icon="@Icons.Material.Filled.Description" Color="Color.Secondary" Class="mx-2" />
+                        <div>
+                            <MudText Typo="Typo.subtitle1">@d.Title</MudText>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                @latest.FileName &middot; @Fmt.Size(latest.SizeBytes) &middot; @L["Doc.Version"] @latest.VersionNumber &middot; @Fmt.When(latest.UploadedAtUtc)
+                            </MudText>
+                        </div>
+                        <MudSpacer />
+                        @if (IsStaff)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="@(d.SharedWithClient ? Color.Success : Color.Default)">
+                                @(d.SharedWithClient ? L["Case.SharedWithClient"] : L["Case.Internal"])
+                            </MudChip>
+                            <MudIconButton Icon="@(d.SharedWithClient ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                           Size="Size.Small" title="@L["Case.ShareWithClient"]"
+                                           OnClick="@(() => ToggleDocSharingAsync(d))" />
+                            <MudIconButton Icon="@Icons.Material.Filled.CloudUpload" Size="Size.Small" title="@L["Doc.NewVersion"]"
+                                           OnClick="@(() => UploadVersionAsync(d))" />
+                            @if (d.CanSummarize)
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.Summarize" Size="Size.Small" title="@L["Doc.Summarize"]"
+                                               OnClick="@(() => SummarizeAsync(d))" />
+                            }
+                        }
+                        <MudIconButton Icon="@Icons.Material.Filled.Download" Size="Size.Small" Color="Color.Primary"
+                                       title="@L["Doc.Download"]" OnClick="@(() => DownloadAsync(latest))" />
+                        @if (IsStaff)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                                           OnClick="@(() => DeleteDocAsync(d))" />
+                        }
+                    </div>
+
+                    @if (d.Versions.Count > 1)
+                    {
+                        <MudDivider Class="my-2" />
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["Doc.OlderVersions"]</MudText>
+                        @foreach (var v in d.Versions.Skip(1))
+                        {
+                            <div class="d-flex align-center">
+                                <MudText Typo="Typo.body2">
+                                    @L["Doc.Version"] @v.VersionNumber &middot; @v.FileName &middot; @Fmt.Size(v.SizeBytes) &middot; @Fmt.When(v.UploadedAtUtc)
+                                </MudText>
+                                <MudSpacer />
+                                <MudIconButton Icon="@Icons.Material.Filled.Download" Size="Size.Small"
+                                               OnClick="@(() => DownloadAsync(v))" />
+                            </div>
+                        }
+                    }
+                </MudPaper>
+            }
+        </MudTabPanel>
+
+        @* ---------- Client access (staff only) ---------- *@
+        @if (IsStaff)
+        {
+            <MudTabPanel Text="@($"{L["Case.ClientAccess"]} ({_case.ClientUsers.Count})")">
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">@L["Case.ClientAccessHelp"]</MudAlert>
+
+                <div class="d-flex align-center flex-wrap mb-4">
+                    <MudTextField @bind-Value="_clientEmail" Label="@L["Case.ClientEmailHint"]" InputType="InputType.Email"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="mx-2"
+                                  Style="min-width:280px;" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddClientUserAsync"
+                               Disabled="@(_clientBusy || string.IsNullOrWhiteSpace(_clientEmail))">
+                        @L["Case.AddClientUser"]
+                    </MudButton>
+                </div>
+
+                @if (_case.ClientUsers.Count == 0)
+                {
+                    <MudText Class="mud-text-secondary">@L["Case.NoClientUsers"]</MudText>
+                }
+                @foreach (var u in _case.ClientUsers)
+                {
+                    <MudPaper Outlined="true" Class="pa-3 mb-2">
+                        <div class="d-flex align-center">
+                            <MudIcon Icon="@Icons.Material.Filled.Person" Color="Color.Secondary" Class="mx-2" />
+                            <div>
+                                <MudText>@u.FullName</MudText>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@u.Email</MudText>
+                            </div>
+                            <MudSpacer />
+                            <MudButton Size="Size.Small" Color="Color.Error" OnClick="@(() => RemoveClientUserAsync(u))">
+                                @L["Case.Remove"]
+                            </MudButton>
+                        </div>
+                    </MudPaper>
+                }
+            </MudTabPanel>
+        }
     </MudTabs>
 }
 
 @code {
     private static readonly DialogOptions DialogOpts = new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+    private static readonly DialogOptions WideDialogOpts = new() { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true };
 
     [Parameter] public Guid Id { get; set; }
 
     private CaseDetailsDto? _case;
-    private Dictionary<Guid, string> _users = new();
+    private List<DocumentListItemDto> _docs = new();
+
     private string _newNote = "";
+    private bool _shareNote;
     private bool _noteBusy;
+
+    private string _clientEmail = "";
+    private bool _clientBusy;
+
     private bool _loading = true;
     private string? _error;
 
-    protected override async Task OnParametersSetAsync() => await LoadAsync();
+    private bool IsStaff => Auth.IsAdmin || Auth.IsInRole("Lawyer");
 
-    private async Task LoadAsync()
+    protected override async Task OnParametersSetAsync()
     {
         _loading = true;
         _error = null;
-
-        var caseTask = Api.GetAsync<CaseDetailsDto>($"api/cases/{Id}");
-        var usersTask = Api.GetAsync<List<UserDto>>("api/users");
-        await Task.WhenAll(caseTask, usersTask);
-
-        var result = await caseTask;
-        var users = await usersTask;
-
-        if (result.Ok) _case = result.Value;
-        else _error = result.Error ?? L["Common.Error"];
-
-        if (users.Ok) _users = (users.Value ?? new()).ToDictionary(u => u.Id, u => u.FullName);
-
+        await RefreshAsync();
         _loading = false;
     }
 
-    private string UserName(Guid? id) => id is { } g && _users.TryGetValue(g, out var name) ? name : "-";
+    /// <summary>Reloads the case and its files without hiding the page.</summary>
+    private async Task RefreshAsync()
+    {
+        var caseTask = Api.GetAsync<CaseDetailsDto>($"api/cases/{Id}");
+        var docsTask = Api.GetAsync<List<DocumentListItemDto>>($"api/cases/{Id}/documents");
+        await Task.WhenAll(caseTask, docsTask);
+
+        var c = await caseTask;
+        var d = await docsTask;
+
+        if (c.Ok) _case = c.Value;
+        else _error = c.Error ?? L["Common.Error"];
+
+        if (d.Ok) _docs = d.Value ?? new();
+    }
+
+    // ---------- case ----------
 
     private async Task EditAsync()
     {
@@ -141,7 +297,7 @@ else if (_case is not null)
         if (result is { Canceled: false })
         {
             Snackbar.Add(L["Common.Saved"], Severity.Success);
-            await LoadAsync();
+            await RefreshAsync();
         }
     }
 
@@ -163,12 +319,15 @@ else if (_case is not null)
         Nav.NavigateTo("/cases");
     }
 
+    // ---------- notes ----------
+
     private async Task AddNoteAsync()
     {
-        if (_case is null || string.IsNullOrWhiteSpace(_newNote)) return;
+        if (string.IsNullOrWhiteSpace(_newNote)) return;
 
         _noteBusy = true;
-        var result = await Api.PostAsync<CaseNoteDto>($"api/cases/{Id}/notes", new AddNoteRequest(_newNote.Trim()));
+        var result = await Api.PostAsync<CaseNoteDto>(
+            $"api/cases/{Id}/notes", new AddNoteRequest(_newNote.Trim(), _shareNote));
         _noteBusy = false;
 
         if (!result.Ok || result.Value is null)
@@ -177,8 +336,21 @@ else if (_case is not null)
             return;
         }
 
-        _case.Notes.Insert(0, result.Value);
+        _case?.Notes.Insert(0, result.Value);
         _newNote = "";
+        _shareNote = false;
+    }
+
+    private async Task ToggleNoteSharingAsync(CaseNoteDto note)
+    {
+        var result = await Api.PutAsync(
+            $"api/cases/{Id}/notes/{note.Id}/sharing", new SetSharingRequest(!note.IsSharedWithClient));
+        if (!result.Ok)
+        {
+            Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+            return;
+        }
+        await RefreshAsync();
     }
 
     private async Task DeleteNoteAsync(CaseNoteDto note)
@@ -197,5 +369,125 @@ else if (_case is not null)
 
         _case?.Notes.Remove(note);
     }
-}
 
+    // ---------- files ----------
+
+    private async Task UploadNewAsync()
+    {
+        var parameters = new DialogParameters<UploadDocumentDialog>
+        {
+            { x => x.CaseId, Id },
+            { x => x.ShowShare, true }
+        };
+        await ShowUploadAsync(parameters);
+    }
+
+    private async Task UploadVersionAsync(DocumentListItemDto doc)
+    {
+        var parameters = new DialogParameters<UploadDocumentDialog>
+        {
+            { x => x.CaseId, Id },
+            { x => x.DocTitle, doc.Title },
+            { x => x.TitleLocked, true },
+            { x => x.ShowShare, false }
+        };
+        await ShowUploadAsync(parameters);
+    }
+
+    private async Task ShowUploadAsync(DialogParameters<UploadDocumentDialog> parameters)
+    {
+        var dialog = await Dialogs.ShowAsync<UploadDocumentDialog>(L["Doc.Upload"], parameters, DialogOpts);
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false })
+        {
+            Snackbar.Add(L["Doc.Uploaded"], Severity.Success);
+            await RefreshAsync();
+        }
+    }
+
+    private async Task DownloadAsync(DocumentVersionDto version)
+    {
+        var doc = _docs.FirstOrDefault(d => d.Versions.Any(v => v.Id == version.Id));
+        if (doc is null) return;
+
+        var result = await Api.GetBytesAsync($"api/documents/{doc.Id}/download?version={version.VersionNumber}");
+        if (!result.Ok || result.Value is null)
+        {
+            Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+            return;
+        }
+
+        using var stream = new MemoryStream(result.Value);
+        using var reference = new DotNetStreamReference(stream);
+        await Js.InvokeVoidAsync("laDownload", version.FileName, reference);
+    }
+
+    private async Task ToggleDocSharingAsync(DocumentListItemDto doc)
+    {
+        var result = await Api.PutAsync($"api/documents/{doc.Id}/sharing", new SetSharingRequest(!doc.SharedWithClient));
+        if (!result.Ok)
+        {
+            Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+            return;
+        }
+        await RefreshAsync();
+    }
+
+    private async Task SummarizeAsync(DocumentListItemDto doc)
+    {
+        var parameters = new DialogParameters<SummaryDialog> { { x => x.DocumentId, doc.Id } };
+        await Dialogs.ShowAsync<SummaryDialog>(L["Doc.Summarize"], parameters, WideDialogOpts);
+    }
+
+    private async Task DeleteDocAsync(DocumentListItemDto doc)
+    {
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            L["Common.ConfirmDelete"], $"{L["Doc.DeleteConfirm"]} {doc.Title}",
+            yesText: L["Common.Delete"], cancelText: L["Common.Cancel"]);
+        if (confirmed != true) return;
+
+        var result = await Api.DeleteAsync($"api/documents/{doc.Id}");
+        if (!result.Ok)
+        {
+            Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+            return;
+        }
+
+        await RefreshAsync();
+    }
+
+    // ---------- client access ----------
+
+    private async Task AddClientUserAsync()
+    {
+        if (_case is null || string.IsNullOrWhiteSpace(_clientEmail)) return;
+
+        _clientBusy = true;
+        var result = await Api.PostAsync<CaseClientUserDto>(
+            $"api/cases/{Id}/clients", new AddCaseClientRequest(_clientEmail.Trim()));
+        _clientBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+            return;
+        }
+
+        _case.ClientUsers.Add(result.Value);
+        _clientEmail = "";
+        Snackbar.Add(L["Common.Saved"], Severity.Success);
+    }
+
+    private async Task RemoveClientUserAsync(CaseClientUserDto user)
+    {
+        var result = await Api.DeleteAsync($"api/cases/{Id}/clients/{user.UserId}");
+        if (!result.Ok)
+        {
+            Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+            return;
+        }
+
+        _case?.ClientUsers.Remove(user);
+    }
+}

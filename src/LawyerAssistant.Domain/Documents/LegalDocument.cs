@@ -10,4 +10,7 @@ public class LegalDocument : AuditableEntity
     public Case Case { get; set; } = default!;
     public string Title { get; set; } = default!;
     public List<DocumentVersion> Versions { get; set; } = [];
+
+    /// <summary>Internal by default. Only shared documents are visible to client accounts.</summary>
+    public bool IsSharedWithClient { get; set; }
 }

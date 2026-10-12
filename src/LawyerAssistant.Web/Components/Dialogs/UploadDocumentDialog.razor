@@ -1,0 +1,99 @@
+@inject ApiClient Api
+@inject Localizer L
+
+<MudDialog>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+        }
+
+        <MudTextField @bind-Value="_title" Label="@L["Doc.Title"]" Disabled="TitleLocked"
+                      Variant="Variant.Outlined" Class="mb-1" />
+        @if (!TitleLocked)
+        {
+            <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3 d-block">@L["Doc.SameTitleHint"]</MudText>
+        }
+
+        <div class="mb-3 mt-2">
+            <InputFile OnChange="OnFileChanged" style="width:100%;" />
+            @if (_file is not null)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">@_file.Name &middot; @Fmt.Size(_file.Size)</MudText>
+            }
+        </div>
+
+        @if (ShowShare)
+        {
+            <MudCheckBox @bind-Value="_shared" Label="@L["Case.ShareWithClient"]" />
+        }
+
+        @if (_busy)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Secondary" Class="mt-2" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">@L["Common.Cancel"]</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="UploadAsync" Disabled="_busy">@L["Doc.Upload"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private const long MaxBytes = 25L * 1024 * 1024;
+
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Guid CaseId { get; set; }
+    [Parameter] public string? DocTitle { get; set; }
+    [Parameter] public bool TitleLocked { get; set; }
+    [Parameter] public bool ShowShare { get; set; } = true;
+
+    private IBrowserFile? _file;
+    private string _title = "";
+    private bool _shared;
+    private bool _busy;
+    private string? _error;
+
+    protected override void OnInitialized() => _title = DocTitle ?? "";
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private void OnFileChanged(InputFileChangeEventArgs e)
+    {
+        _file = e.File;
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_title) && !TitleLocked)
+            _title = Path.GetFileNameWithoutExtension(e.File.Name);
+    }
+
+    private async Task UploadAsync()
+    {
+        if (_file is null)
+        {
+            _error = L["Doc.NoFile"];
+            return;
+        }
+        if (_file.Size > MaxBytes)
+        {
+            _error = L["Doc.TooLarge"];
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+
+        await using var stream = _file.OpenReadStream(MaxBytes);
+        var result = await Api.UploadDocumentAsync(
+            CaseId, _title, _shared, _file.Name, _file.ContentType, stream);
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _error = result.Error ?? L["Common.Error"];
+            return;
+        }
+
+        MudDialog.Close(DialogResult.Ok(true));
+    }
+}

@@ -15,3 +15,4 @@ C:\LawyerAssistant\src\LawyerAssistant.Application\obj\Debug\net10.0\LawyerAssis
 C:\LawyerAssistant\src\LawyerAssistant.Application\obj\Debug\net10.0\refint\LawyerAssistant.Application.dll
 C:\LawyerAssistant\src\LawyerAssistant.Application\obj\Debug\net10.0\LawyerAssistant.Application.pdb
 C:\LawyerAssistant\src\LawyerAssistant.Application\obj\Debug\net10.0\ref\LawyerAssistant.Application.dll
+C:\LawyerAssistant\src\LawyerAssistant.Application\obj\Debug\net10.0\LawyerAssistant.Application.sourcelink.json

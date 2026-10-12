@@ -8,6 +8,6 @@ public static class DashboardEndpoints
     {
         app.MapGet("/api/dashboard", async (GetDashboardHandler handler, CancellationToken ct) =>
             Results.Ok(await handler.HandleAsync(ct)))
-            .RequireAuthorization();
+            .RequireAuthorization(Policies.AnyRole);
     }
 }

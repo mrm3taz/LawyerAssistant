@@ -13,6 +13,7 @@ public static class AuthEndpoints
         var g = app.MapGroup("/api/auth");
 
         g.MapPost("/login", Login).AllowAnonymous();
+        g.MapPost("/signup", SignUp).AllowAnonymous();
         g.MapGet("/me", Me).RequireAuthorization();
         g.MapPost("/register", Register).RequireAuthorization(p => p.RequireRole(Roles.Admin));
     }
@@ -44,6 +45,32 @@ public static class AuthEndpoints
         return Results.Ok(new LoginResponse(token, expires, user.Email!, user.FullName, roles.ToList()));
     }
 
+    /// <summary>Anyone can create an account. It has NO role, so it can access nothing until an admin approves it.</summary>
+    private static async Task<IResult> SignUp(SignUpRequest req, UserManager<AppUser> users)
+    {
+        if (string.IsNullOrWhiteSpace(req.FullName) || string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrEmpty(req.Password))
+            return Results.BadRequest(new { error = "Name, email and password are required." });
+
+        var email = req.Email.Trim();
+        var user = new AppUser
+        {
+            UserName = email,
+            Email = email,
+            FullName = req.FullName.Trim()
+        };
+
+        var result = await users.CreateAsync(user, req.Password);
+        if (!result.Succeeded)
+        {
+            var errors = result.Errors
+                .GroupBy(e => e.Code)
+                .ToDictionary(g => g.Key, g => g.Select(e => e.Description).ToArray());
+            return Results.ValidationProblem(errors);
+        }
+
+        return Results.Created($"/api/auth/users/{user.Id}", new { user.Id });
+    }
+
     private static IResult Me(ClaimsPrincipal user) => Results.Ok(new
     {
         id = user.FindFirst("sub")?.Value,
@@ -52,6 +79,7 @@ public static class AuthEndpoints
         roles = user.FindAll("role").Select(c => c.Value).ToList()
     });
 
+    /// <summary>Admin creates an account directly, with a role.</summary>
     private static async Task<IResult> Register(RegisterUserRequest req, UserManager<AppUser> users)
     {
         if (!Roles.All.Contains(req.Role))
@@ -59,9 +87,9 @@ public static class AuthEndpoints
 
         var user = new AppUser
         {
-            UserName = req.Email,
-            Email = req.Email,
-            FullName = req.FullName,
+            UserName = req.Email.Trim(),
+            Email = req.Email.Trim(),
+            FullName = req.FullName.Trim(),
             EmailConfirmed = true
         };
 

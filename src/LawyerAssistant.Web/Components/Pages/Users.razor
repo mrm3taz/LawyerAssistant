@@ -1,0 +1,125 @@
+@page "/users"
+@inject ApiClient Api
+@inject Localizer L
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject TokenAuthStateProvider Auth
+
+<PageTitle>@L["Users.Title"] - @L["App.Title"]</PageTitle>
+
+<AuthorizeView Roles="Admin" Context="gate">
+    <Authorized>
+        <div class="d-flex align-center mb-4">
+            <MudText Typo="Typo.h4" Class="page-title">@L["Users.Title"]</MudText>
+            <MudSpacer />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="AddAsync">
+                @L["Users.Add"]
+            </MudButton>
+        </div>
+
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">@L["Users.Info"]</MudAlert>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+        }
+
+        <MudPaper Elevation="1" Class="pa-2">
+            <MudTable Items="_users" Hover="true" Loading="_loading" Dense="true">
+                <HeaderContent>
+                    <MudTh>@L["Auth.FullName"]</MudTh>
+                    <MudTh>@L["Auth.Email"]</MudTh>
+                    <MudTh>@L["Users.Role"]</MudTh>
+                    <MudTh>@L["Users.Active"]</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="@L["Auth.FullName"]">
+                        @context.FullName
+                        @if (context.Roles.Count == 0)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="mx-2">@L["Users.Pending"]</MudChip>
+                        }
+                    </MudTd>
+                    <MudTd DataLabel="@L["Auth.Email"]">@context.Email</MudTd>
+                    <MudTd DataLabel="@L["Users.Role"]">
+                        <MudSelect T="string" Value="@RoleOf(context)"
+                                   ValueChanged="@((string v) => ChangeRoleAsync(context, v))"
+                                   Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                   Disabled="@IsMe(context)" Style="min-width:170px;">
+                            <MudSelectItem Value="@("")">@L["Role.None"]</MudSelectItem>
+                            <MudSelectItem Value="@("Admin")">@L["Role.Admin"]</MudSelectItem>
+                            <MudSelectItem Value="@("Lawyer")">@L["Role.Lawyer"]</MudSelectItem>
+                            <MudSelectItem Value="@("Client")">@L["Role.Client"]</MudSelectItem>
+                        </MudSelect>
+                    </MudTd>
+                    <MudTd DataLabel="@L["Users.Active"]">
+                        <MudSwitch T="bool" Value="@context.IsActive" Color="Color.Success"
+                                   ValueChanged="@((bool v) => ToggleActiveAsync(context, v))"
+                                   Disabled="@IsMe(context)" />
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Class="pa-4">@L["Common.NoData"]</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        </MudPaper>
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">@L["Common.AccessDenied"]</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private static readonly DialogOptions DialogOpts = new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+
+    private List<UserDto> _users = new();
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        var result = await Api.GetAsync<List<UserDto>>("api/users");
+        if (result.Ok) _users = result.Value ?? new();
+        else _error = result.Error ?? L["Common.Error"];
+
+        _loading = false;
+    }
+
+    private static string RoleOf(UserDto u) => u.Roles.FirstOrDefault() ?? "";
+
+    private bool IsMe(UserDto u) => u.Id == Auth.Session?.UserId;
+
+    private async Task ChangeRoleAsync(UserDto user, string role)
+    {
+        var result = await Api.PutAsync($"api/users/{user.Id}/role", new SetUserRoleRequest(role));
+        if (result.Ok) Snackbar.Add(L["Users.RoleChanged"], Severity.Success);
+        else Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+
+        await LoadAsync();
+    }
+
+    private async Task ToggleActiveAsync(UserDto user, bool active)
+    {
+        var result = await Api.PutAsync($"api/users/{user.Id}/active", new SetUserActiveRequest(active));
+        if (!result.Ok) Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+
+        await LoadAsync();
+    }
+
+    private async Task AddAsync()
+    {
+        var dialog = await Dialogs.ShowAsync<UserDialog>(L["Users.Add"], DialogOpts);
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false })
+        {
+            Snackbar.Add(L["Users.Created"], Severity.Success);
+            await LoadAsync();
+        }
+    }
+}

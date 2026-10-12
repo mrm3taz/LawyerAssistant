@@ -1,5 +1,6 @@
 using FluentValidation;
 using LawyerAssistant.Application.Abstractions;
+using LawyerAssistant.Application.Common;
 using LawyerAssistant.Contracts.Cases;
 using LawyerAssistant.Domain.Cases;
 
@@ -13,17 +14,29 @@ public class AddNoteValidator : AbstractValidator<AddNoteRequest>
     }
 }
 
-public class AddCaseNoteHandler(IAppDbContext db, ICurrentUser user)
+public class AddCaseNoteHandler(IAppDbContext db, ICurrentUser user, IUserDirectory directory)
 {
     public async Task<CaseNoteDto> HandleAsync(Guid caseId, AddNoteRequest req, CancellationToken ct)
     {
+        if (!user.IsStaff())
+            throw new ForbiddenException("Only staff can add notes.");
+
         new AddNoteValidator().ValidateAndThrow(req);
         await CaseAccess.GetAccessibleAsync(db, user, caseId, ct);
 
-        var note = new CaseNote { CaseId = caseId, Text = req.Text.Trim() };
+        var note = new CaseNote
+        {
+            CaseId = caseId,
+            Text = req.Text.Trim(),
+            IsSharedWithClient = req.ShareWithClient
+        };
         db.CaseNotes.Add(note);
         await db.SaveChangesAsync(ct);
 
-        return new CaseNoteDto(note.Id, note.Text, note.CreatedAtUtc, note.CreatedBy);
+        var people = await directory.GetUsersAsync(
+            user.UserId is { } uid ? new[] { uid } : Array.Empty<Guid>(), ct);
+        var authorName = note.CreatedBy is { } a && people.TryGetValue(a, out var p) ? p.FullName : "-";
+
+        return new CaseNoteDto(note.Id, note.Text, note.CreatedAtUtc, note.CreatedBy, authorName, note.IsSharedWithClient);
     }
 }

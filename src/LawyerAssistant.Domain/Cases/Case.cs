@@ -22,4 +22,7 @@ public class Case : AuditableEntity
     public List<CaseNote> Notes { get; set; } = [];
     public List<LegalDocument> Documents { get; set; } = [];
     public List<Deadline> Deadlines { get; set; } = [];
+
+    /// <summary>Client user accounts that may view this case (read-only).</summary>
+    public List<CaseClientAccess> ClientAccesses { get; set; } = [];
 }

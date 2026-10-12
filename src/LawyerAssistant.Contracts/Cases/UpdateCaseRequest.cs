@@ -7,4 +7,6 @@ public record UpdateCaseRequest(
     string Status,
     Guid? LawyerId = null);
 
-public record AddNoteRequest(string Text);
+public record AddNoteRequest(string Text, bool ShareWithClient = false);
+
+public record AddCaseClientRequest(string Email);

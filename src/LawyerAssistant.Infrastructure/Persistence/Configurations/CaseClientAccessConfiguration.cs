@@ -1,0 +1,22 @@
+using LawyerAssistant.Domain.Cases;
+using LawyerAssistant.Infrastructure.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace LawyerAssistant.Infrastructure.Persistence.Configurations;
+
+public class CaseClientAccessConfiguration : IEntityTypeConfiguration<CaseClientAccess>
+{
+    public void Configure(EntityTypeBuilder<CaseClientAccess> b)
+    {
+        // One active link per case and user. A removed (soft-deleted) link does not block re-adding.
+        b.HasIndex(x => new { x.CaseId, x.UserId }).IsUnique().HasFilter("\"IsDeleted\" = false");
+        b.HasIndex(x => x.UserId);
+
+        b.HasOne(x => x.Case).WithMany(c => c.ClientAccesses)
+            .HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+
+        b.HasOne<AppUser>().WithMany()
+            .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

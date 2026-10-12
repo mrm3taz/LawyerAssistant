@@ -1,4 +1,6 @@
+using LawyerAssistant.Application.Abstractions;
 using LawyerAssistant.Contracts.Users;
+using LawyerAssistant.Domain.Common;
 using LawyerAssistant.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -9,18 +11,75 @@ public static class UsersEndpoints
 {
     public static void MapUsers(this IEndpointRouteBuilder app)
     {
-        // Small firm: every signed-in user can see the staff list (needed to pick a lawyer, show names).
-        app.MapGet("/api/users", async (UserManager<AppUser> users, CancellationToken ct) =>
-        {
-            var list = await users.Users.AsNoTracking().OrderBy(u => u.FullName).ToListAsync(ct);
+        var g = app.MapGroup("/api/users");
 
-            var result = new List<UserDto>();
-            foreach (var u in list)
-            {
-                var roles = await users.GetRolesAsync(u);
-                result.Add(new UserDto(u.Id, u.FullName, u.Email ?? "", roles.ToList(), u.IsActive));
-            }
-            return Results.Ok(result);
-        }).RequireAuthorization();
+        // Staff can see the account list (to pick a lawyer or find a client account by email).
+        g.MapGet("/", List).RequireAuthorization(Policies.Staff);
+
+        // Only admins change roles and activation.
+        g.MapPut("/{id:guid}/role", SetRole).RequireAuthorization(p => p.RequireRole(Roles.Admin));
+        g.MapPut("/{id:guid}/active", SetActive).RequireAuthorization(p => p.RequireRole(Roles.Admin));
+    }
+
+    private static async Task<IResult> List(UserManager<AppUser> users, CancellationToken ct)
+    {
+        var list = await users.Users.AsNoTracking().OrderBy(u => u.FullName).ToListAsync(ct);
+
+        var result = new List<UserDto>();
+        foreach (var u in list)
+        {
+            var roles = await users.GetRolesAsync(u);
+            result.Add(new UserDto(u.Id, u.FullName, u.Email ?? "", roles.ToList(), u.IsActive));
+        }
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> SetRole(
+        Guid id, SetUserRoleRequest req, UserManager<AppUser> users, ICurrentUser me)
+    {
+        var role = req.Role?.Trim() ?? "";
+        if (role.Length > 0 && !Roles.All.Contains(role))
+            return Results.BadRequest(new { error = $"Role must be one of: {string.Join(", ", Roles.All)}." });
+
+        var target = await users.FindByIdAsync(id.ToString());
+        if (target is null) return Results.NotFound();
+
+        if (id == me.UserId && role != Roles.Admin)
+            return Results.BadRequest(new { error = "You cannot remove your own admin role." });
+
+        var current = await users.GetRolesAsync(target);
+
+        var toRemove = current.Where(r => r != role).ToList();
+        if (toRemove.Count > 0)
+        {
+            var removed = await users.RemoveFromRolesAsync(target, toRemove);
+            if (!removed.Succeeded)
+                return Results.BadRequest(new { error = string.Join(" ", removed.Errors.Select(e => e.Description)) });
+        }
+
+        if (role.Length > 0 && !current.Contains(role))
+        {
+            var added = await users.AddToRoleAsync(target, role);
+            if (!added.Succeeded)
+                return Results.BadRequest(new { error = string.Join(" ", added.Errors.Select(e => e.Description)) });
+        }
+
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> SetActive(
+        Guid id, SetUserActiveRequest req, UserManager<AppUser> users, ICurrentUser me)
+    {
+        var target = await users.FindByIdAsync(id.ToString());
+        if (target is null) return Results.NotFound();
+
+        if (id == me.UserId && !req.IsActive)
+            return Results.BadRequest(new { error = "You cannot deactivate your own account." });
+
+        target.IsActive = req.IsActive;
+        var result = await users.UpdateAsync(target);
+        return result.Succeeded
+            ? Results.NoContent()
+            : Results.BadRequest(new { error = string.Join(" ", result.Errors.Select(e => e.Description)) });
     }
 }

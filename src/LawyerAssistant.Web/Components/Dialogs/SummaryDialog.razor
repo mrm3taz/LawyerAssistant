@@ -1,0 +1,43 @@
+@inject ApiClient Api
+@inject Localizer L
+
+<MudDialog>
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudText Class="mb-2">@L["Doc.Summarizing"]</MudText>
+            <MudProgressLinear Indeterminate="true" Color="Color.Secondary" />
+        }
+        else if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error">@_error</MudAlert>
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">@L["Doc.SummaryNote"]</MudAlert>
+            <MudText Class="note-text">@_summary</MudText>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">@L["Common.Close"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Guid DocumentId { get; set; }
+
+    private bool _loading = true;
+    private string? _summary;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Api.PostAsync<SummaryResponse>($"api/documents/{DocumentId}/summarize", null);
+        if (result.Ok) _summary = result.Value?.Summary;
+        else _error = result.Error ?? L["Common.Error"];
+        _loading = false;
+    }
+
+    private void Close() => MudDialog.Close();
+}

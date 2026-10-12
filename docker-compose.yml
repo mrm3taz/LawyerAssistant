@@ -3,7 +3,7 @@ services:
     image: postgres:17
     environment:
       POSTGRES_USER: lawyer
-      POSTGRES_PASSWORD: ly2213213
+      POSTGRES_PASSWORD: dev_password_change_me
       POSTGRES_DB: lawyerassistant
     ports: ["5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]

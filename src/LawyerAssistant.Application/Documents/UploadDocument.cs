@@ -13,8 +13,12 @@ public class UploadDocumentHandler(IAppDbContext db, IFileStorage storage, ICurr
     private static readonly HashSet<string> TextExtensions = [".txt", ".md", ".csv"];
 
     public async Task<DocumentDto> HandleAsync(
-        Guid caseId, string? title, string fileName, string contentType, Stream content, CancellationToken ct)
+        Guid caseId, string? title, bool sharedWithClient, string fileName, string contentType,
+        Stream content, CancellationToken ct)
     {
+        if (!user.IsStaff())
+            throw new ForbiddenException("Only staff can upload documents.");
+
         await CaseAccess.GetAccessibleAsync(db, user, caseId, ct);
 
         var safeName = Path.GetFileName(fileName);
@@ -43,7 +47,7 @@ public class UploadDocumentHandler(IAppDbContext db, IFileStorage storage, ICurr
         var doc = await db.Documents.FirstOrDefaultAsync(d => d.CaseId == caseId && d.Title == docTitle, ct);
         if (doc is null)
         {
-            doc = new LegalDocument { CaseId = caseId, Title = docTitle };
+            doc = new LegalDocument { CaseId = caseId, Title = docTitle, IsSharedWithClient = sharedWithClient };
             db.Documents.Add(doc);
         }
 

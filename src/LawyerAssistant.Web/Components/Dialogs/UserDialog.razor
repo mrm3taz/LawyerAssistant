@@ -1,0 +1,59 @@
+@inject ApiClient Api
+@inject Localizer L
+
+<MudDialog>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+        }
+        <MudTextField @bind-Value="_name" Label="@L["Auth.FullName"]" Variant="Variant.Outlined" Class="mb-3" />
+        <MudTextField @bind-Value="_email" Label="@L["Auth.Email"]" InputType="InputType.Email" Variant="Variant.Outlined" Class="mb-3" />
+        <MudTextField @bind-Value="_password" Label="@L["Auth.Password"]" InputType="InputType.Password"
+                      HelperText="@L["Auth.PasswordHint"]" Variant="Variant.Outlined" Class="mb-3" />
+        <MudSelect T="string" @bind-Value="_role" Label="@L["Users.Role"]" Variant="Variant.Outlined">
+            <MudSelectItem Value="@("Admin")">@L["Role.Admin"]</MudSelectItem>
+            <MudSelectItem Value="@("Lawyer")">@L["Role.Lawyer"]</MudSelectItem>
+            <MudSelectItem Value="@("Client")">@L["Role.Client"]</MudSelectItem>
+        </MudSelect>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">@L["Common.Cancel"]</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="_busy">@L["Common.Save"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private string _name = "";
+    private string _email = "";
+    private string _password = "";
+    private string _role = "Lawyer";
+    private bool _busy;
+    private string? _error;
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SaveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_name) || string.IsNullOrWhiteSpace(_email) || string.IsNullOrEmpty(_password))
+        {
+            _error = L["Validation.Required"];
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        var result = await Api.PostAsync("api/auth/register", new RegisterUserRequest(_email.Trim(), _password, _name.Trim(), _role));
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _error = result.Error ?? L["Common.Error"];
+            return;
+        }
+
+        MudDialog.Close(DialogResult.Ok(true));
+    }
+}

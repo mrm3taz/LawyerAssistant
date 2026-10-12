@@ -2,6 +2,14 @@
 
 <MudNavMenu Class="mt-2">
     <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">@L["Nav.Dashboard"]</MudNavLink>
-    <MudNavLink Href="/clients" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.People">@L["Nav.Clients"]</MudNavLink>
+
+    <AuthorizeView Roles="Admin,Lawyer">
+        <MudNavLink Href="/clients" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.People">@L["Nav.Clients"]</MudNavLink>
+    </AuthorizeView>
+
     <MudNavLink Href="/cases" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Gavel">@L["Nav.Cases"]</MudNavLink>
+
+    <AuthorizeView Roles="Admin">
+        <MudNavLink Href="/users" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.ManageAccounts">@L["Nav.Users"]</MudNavLink>
+    </AuthorizeView>
 </MudNavMenu>

@@ -1,38 +1,63 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 @inject TokenAuthStateProvider Auth
 @inject Localizer L
 @inject NavigationManager Nav
 
 <AuthorizeView Context="authState">
     <Authorized>
-<MudLayout>
-    <MudAppBar Elevation="1" Dense="true">
-        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="ToggleDrawer" />
-        <MudIcon Icon="@Icons.Material.Filled.Gavel" Color="Color.Secondary" Class="mx-2" />
-        <MudText Typo="Typo.h6" Class="brand">@L["App.Title"]</MudText>
-        <MudSpacer />
-        <LanguageSwitch />
-        <MudMenu>
-            <ActivatorContent>
-                <MudButton Color="Color.Inherit" StartIcon="@Icons.Material.Filled.AccountCircle">@Auth.Session?.FullName</MudButton>
-            </ActivatorContent>
-            <ChildContent>
-                <MudMenuItem Disabled="true">@RoleText</MudMenuItem>
-                <MudMenuItem Icon="@Icons.Material.Filled.Logout" OnClick="LogoutAsync">@L["Auth.Logout"]</MudMenuItem>
-            </ChildContent>
-        </MudMenu>
-    </MudAppBar>
+        @if (!HasRole)
+        {
+            @* Registered but not approved yet: no access until an admin assigns a role. *@
+            <MudLayout>
+                <MudAppBar Elevation="1" Dense="true">
+                    <MudIcon Icon="@Icons.Material.Filled.Gavel" Color="Color.Secondary" Class="mx-2" />
+                    <MudText Typo="Typo.h6" Class="brand">@L["App.Title"]</MudText>
+                    <MudSpacer />
+                    <LanguageSwitch />
+                    <MudButton Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Logout" OnClick="LogoutAsync">@L["Auth.Logout"]</MudButton>
+                </MudAppBar>
+                <MudMainContent>
+                    <MudContainer MaxWidth="MaxWidth.Small" Class="py-12">
+                        <MudPaper Class="pa-8 text-center" Elevation="2">
+                            <MudIcon Icon="@Icons.Material.Filled.HourglassTop" Color="Color.Secondary" Size="Size.Large" Class="mb-3" />
+                            <MudText Typo="Typo.h5" Class="page-title mb-2">@L["Auth.PendingTitle"]</MudText>
+                            <MudText Class="mud-text-secondary">@L["Auth.PendingText"]</MudText>
+                        </MudPaper>
+                    </MudContainer>
+                </MudMainContent>
+            </MudLayout>
+        }
+        else
+        {
+            <MudLayout>
+                <MudAppBar Elevation="1" Dense="true">
+                    <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="ToggleDrawer" />
+                    <MudIcon Icon="@Icons.Material.Filled.Gavel" Color="Color.Secondary" Class="mx-2" />
+                    <MudText Typo="Typo.h6" Class="brand">@L["App.Title"]</MudText>
+                    <MudSpacer />
+                    <LanguageSwitch />
+                    <MudMenu>
+                        <ActivatorContent>
+                            <MudButton Color="Color.Inherit" StartIcon="@Icons.Material.Filled.AccountCircle">@Auth.Session?.FullName</MudButton>
+                        </ActivatorContent>
+                        <ChildContent>
+                            <MudMenuItem Disabled="true">@RoleText</MudMenuItem>
+                            <MudMenuItem Icon="@Icons.Material.Filled.Logout" OnClick="LogoutAsync">@L["Auth.Logout"]</MudMenuItem>
+                        </ChildContent>
+                    </MudMenu>
+                </MudAppBar>
 
-    <MudDrawer @bind-Open="_drawerOpen" Elevation="1" ClipMode="DrawerClipMode.Always">
-        <NavMenu />
-    </MudDrawer>
+                <MudDrawer @bind-Open="_drawerOpen" Elevation="1" ClipMode="DrawerClipMode.Always">
+                    <NavMenu />
+                </MudDrawer>
 
-    <MudMainContent>
-        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-6">
-            @Body
-        </MudContainer>
-    </MudMainContent>
-</MudLayout>
+                <MudMainContent>
+                    <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-6">
+                        @Body
+                    </MudContainer>
+                </MudMainContent>
+            </MudLayout>
+        }
     </Authorized>
     <NotAuthorized>
         <RedirectToLogin />
@@ -45,6 +70,8 @@
 @code {
     private bool _drawerOpen = true;
 
+    private bool HasRole => (Auth.Session?.Roles.Count ?? 0) > 0;
+
     private string RoleText =>
         string.Join(", ", (Auth.Session?.Roles ?? new List<string>()).Select(r => L["Role." + r]));
 
@@ -56,5 +83,3 @@
         Nav.NavigateTo("/login");
     }
 }
-
-

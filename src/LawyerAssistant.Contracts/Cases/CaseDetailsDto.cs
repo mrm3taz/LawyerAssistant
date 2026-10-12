@@ -1,6 +1,14 @@
 namespace LawyerAssistant.Contracts.Cases;
 
-public record CaseNoteDto(Guid Id, string Text, DateTime CreatedAtUtc, Guid? AuthorId);
+public record CaseNoteDto(
+    Guid Id,
+    string Text,
+    DateTime CreatedAtUtc,
+    Guid? AuthorId,
+    string AuthorName,
+    bool IsSharedWithClient);
+
+public record CaseClientUserDto(Guid UserId, string FullName, string Email);
 
 public record CaseDetailsDto(
     Guid Id,
@@ -12,4 +20,6 @@ public record CaseDetailsDto(
     Guid ClientId,
     string ClientName,
     Guid ResponsibleLawyerId,
-    List<CaseNoteDto> Notes);
+    string ResponsibleLawyerName,
+    List<CaseNoteDto> Notes,
+    List<CaseClientUserDto> ClientUsers);

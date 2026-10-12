@@ -19,6 +19,7 @@ public static class DependencyInjection
         // Current user
         s.AddHttpContextAccessor();
         s.AddScoped<ICurrentUser, CurrentUser>();
+        s.AddScoped<IUserDirectory, UserDirectory>();
 
         // Database
         s.AddScoped<AuditSaveChangesInterceptor>();

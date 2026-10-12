@@ -3,15 +3,19 @@
 @inject Localizer L
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject TokenAuthStateProvider Auth
 
 <PageTitle>@L["Case.Title"] - @L["App.Title"]</PageTitle>
 
 <div class="d-flex align-center mb-4">
     <MudText Typo="Typo.h4" Class="page-title">@L["Case.Title"]</MudText>
     <MudSpacer />
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateAsync">
-        @L["Case.New"]
-    </MudButton>
+    @if (IsStaff)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateAsync">
+            @L["Case.New"]
+        </MudButton>
+    }
 </div>
 
 @if (_error is not null)
@@ -37,19 +41,31 @@
         <HeaderContent>
             <MudTh>@L["Case.Number"]</MudTh>
             <MudTh>@L["Case.CaseTitle"]</MudTh>
-            <MudTh>@L["Case.Client"]</MudTh>
+            @if (IsStaff)
+            {
+                <MudTh>@L["Case.Client"]</MudTh>
+            }
             <MudTh>@L["Case.Court"]</MudTh>
             <MudTh>@L["Case.Status"]</MudTh>
-            <MudTh>@L["Case.Lawyer"]</MudTh>
+            @if (IsStaff)
+            {
+                <MudTh>@L["Case.Lawyer"]</MudTh>
+            }
             <MudTh>@L["Common.Created"]</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd DataLabel="@L["Case.Number"]"><MudLink Href="@($"/cases/{context.Id}")">@context.CaseNumber</MudLink></MudTd>
             <MudTd DataLabel="@L["Case.CaseTitle"]">@context.Title</MudTd>
-            <MudTd DataLabel="@L["Case.Client"]"><MudLink Href="@($"/clients/{context.ClientId}")">@context.ClientName</MudLink></MudTd>
+            @if (IsStaff)
+            {
+                <MudTd DataLabel="@L["Case.Client"]"><MudLink Href="@($"/clients/{context.ClientId}")">@context.ClientName</MudLink></MudTd>
+            }
             <MudTd DataLabel="@L["Case.Court"]">@context.Court</MudTd>
             <MudTd DataLabel="@L["Case.Status"]"><StatusChip Status="@context.Status" /></MudTd>
-            <MudTd DataLabel="@L["Case.Lawyer"]">@LawyerName(context.ResponsibleLawyerId)</MudTd>
+            @if (IsStaff)
+            {
+                <MudTd DataLabel="@L["Case.Lawyer"]">@LawyerName(context.ResponsibleLawyerId)</MudTd>
+            }
             <MudTd DataLabel="@L["Common.Created"]">@Fmt.Date(context.CreatedAtUtc)</MudTd>
         </RowTemplate>
         <NoRecordsContent>
@@ -71,6 +87,8 @@
     private bool _loading = true;
     private string? _error;
 
+    private bool IsStaff => Auth.IsAdmin || Auth.IsInRole("Lawyer");
+
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
     private async Task LoadAsync()
@@ -79,7 +97,10 @@
         _error = null;
 
         var casesTask = Api.GetAsync<List<CaseListItemDto>>("api/cases");
-        var usersTask = Api.GetAsync<List<UserDto>>("api/users");
+        // Client accounts cannot list users, so only staff ask for the lawyer names.
+        var usersTask = IsStaff
+            ? Api.GetAsync<List<UserDto>>("api/users")
+            : Task.FromResult(new ApiResult<List<UserDto>>(false, null));
         await Task.WhenAll(casesTask, usersTask);
 
         var cases = await casesTask;

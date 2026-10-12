@@ -19,3 +19,4 @@ C:\LawyerAssistant\src\LawyerAssistant.Infrastructure\obj\Debug\net10.0\refint\L
 C:\LawyerAssistant\src\LawyerAssistant.Infrastructure\obj\Debug\net10.0\LawyerAssistant.Infrastructure.pdb
 C:\LawyerAssistant\src\LawyerAssistant.Infrastructure\obj\Debug\net10.0\LawyerAssistant.Infrastructure.genruntimeconfig.cache
 C:\LawyerAssistant\src\LawyerAssistant.Infrastructure\obj\Debug\net10.0\ref\LawyerAssistant.Infrastructure.dll
+C:\LawyerAssistant\src\LawyerAssistant.Infrastructure\obj\Debug\net10.0\LawyerAssistant.Infrastructure.sourcelink.json

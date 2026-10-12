@@ -2,6 +2,7 @@ using System.Text;
 using LawyerAssistant.Api.Endpoints;
 using LawyerAssistant.Api.Middleware;
 using LawyerAssistant.Application;
+using LawyerAssistant.Domain.Common;
 using LawyerAssistant.Infrastructure;
 using LawyerAssistant.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -41,7 +42,11 @@ builder.Services
             RoleClaimType = "role"
         };
     });
-builder.Services.AddAuthorization();
+
+// A signed-in account with no role (just registered) passes neither policy, so it can reach nothing.
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(Policies.Staff, p => p.RequireRole(Roles.Admin, Roles.Lawyer))
+    .AddPolicy(Policies.AnyRole, p => p.RequireRole(Roles.Admin, Roles.Lawyer, Roles.Client));
 
 var app = builder.Build();
 

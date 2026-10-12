@@ -1,0 +1,79 @@
+@page "/register"
+@layout AuthLayout
+@attribute [AllowAnonymous]
+@inject ApiClient Api
+@inject Localizer L
+
+<PageTitle>@L["Auth.CreateAccount"] - @L["App.Title"]</PageTitle>
+
+<MudPaper Elevation="8" Class="login-card pa-8">
+    <div class="text-center mb-6">
+        <div class="login-logo mb-3"><MudIcon Icon="@Icons.Material.Filled.PersonAdd" Size="Size.Large" /></div>
+        <h1 class="page-title" style="margin:0;font-size:1.6rem;">@L["Auth.CreateAccount"]</h1>
+    </div>
+
+    @if (_done)
+    {
+        <MudAlert Severity="Severity.Success" Class="mb-4">@L["Auth.SignupDone"]</MudAlert>
+        <MudButton Href="/login" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true">@L["Auth.SignIn"]</MudButton>
+    }
+    else
+    {
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+        }
+
+        <MudTextField @bind-Value="_name" Label="@L["Auth.FullName"]" Variant="Variant.Outlined" Class="mb-4" />
+        <MudTextField @bind-Value="_email" Label="@L["Auth.Email"]" InputType="InputType.Email" Variant="Variant.Outlined" Class="mb-4" />
+        <MudTextField @bind-Value="_password" Label="@L["Auth.Password"]" InputType="InputType.Password"
+                      HelperText="@L["Auth.PasswordHint"]" Variant="Variant.Outlined" Class="mb-4" />
+        <MudTextField @bind-Value="_confirm" Label="@L["Auth.ConfirmPassword"]" InputType="InputType.Password"
+                      Variant="Variant.Outlined" Class="mb-6" />
+
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" FullWidth="true"
+                   OnClick="SubmitAsync" Disabled="_busy">@L["Auth.CreateAccount"]</MudButton>
+
+        <div class="text-center mt-4">
+            <MudLink Href="/login">@L["Auth.HaveAccount"]</MudLink>
+        </div>
+    }
+</MudPaper>
+
+@code {
+    private string _name = "";
+    private string _email = "";
+    private string _password = "";
+    private string _confirm = "";
+    private bool _busy;
+    private bool _done;
+    private string? _error;
+
+    private async Task SubmitAsync()
+    {
+        _error = null;
+
+        if (string.IsNullOrWhiteSpace(_name) || string.IsNullOrWhiteSpace(_email) || string.IsNullOrEmpty(_password))
+        {
+            _error = L["Validation.Required"];
+            return;
+        }
+        if (_password != _confirm)
+        {
+            _error = L["Auth.PasswordMismatch"];
+            return;
+        }
+
+        _busy = true;
+        var result = await Api.PostAsync("api/auth/signup", new SignUpRequest(_name.Trim(), _email.Trim(), _password));
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _error = result.Error ?? L["Common.Error"];
+            return;
+        }
+
+        _done = true;
+    }
+}

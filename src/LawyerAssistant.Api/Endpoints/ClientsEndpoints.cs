@@ -8,7 +8,8 @@ public static class ClientsEndpoints
 {
     public static void MapClients(this IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api/clients").RequireAuthorization();
+        // The firm's client records are staff-only.
+        var g = app.MapGroup("/api/clients").RequireAuthorization(Policies.Staff);
 
         g.MapGet("/", async (ListClientsHandler handler, CancellationToken ct) =>
             Results.Ok(await handler.HandleAsync(ct)));

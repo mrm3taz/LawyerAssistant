@@ -13,6 +13,7 @@ public interface IAppDbContext
     DbSet<Client> Clients { get; }
     DbSet<Case> Cases { get; }
     DbSet<CaseNote> CaseNotes { get; }
+    DbSet<CaseClientAccess> CaseClientAccesses { get; }
     DbSet<LegalDocument> Documents { get; }
     DbSet<DocumentVersion> DocumentVersions { get; }
     DbSet<CalendarEvent> CalendarEvents { get; }

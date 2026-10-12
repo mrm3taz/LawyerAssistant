@@ -1,5 +1,6 @@
 using LawyerAssistant.Application.Abstractions;
 using LawyerAssistant.Application.Cases;
+using LawyerAssistant.Application.Common;
 using LawyerAssistant.Contracts.Dashboard;
 using LawyerAssistant.Domain.Cases;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +23,8 @@ public class GetDashboardHandler(IAppDbContext db, ICurrentUser user)
             .Where(x => x.Status is CaseStatus.Open or CaseStatus.InProgress)
             .Sum(x => x.Count);
 
-        var totalClients = await db.Clients.CountAsync(ct);
+        // The firm's client list is not shown to client accounts.
+        var totalClients = user.IsStaff() ? await db.Clients.CountAsync(ct) : 0;
 
         var recent = await visible
             .OrderByDescending(c => c.CreatedAtUtc)

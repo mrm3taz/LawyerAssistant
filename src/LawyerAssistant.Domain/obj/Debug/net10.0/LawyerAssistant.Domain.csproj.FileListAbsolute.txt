@@ -9,3 +9,4 @@ C:\LawyerAssistant\src\LawyerAssistant.Domain\obj\Debug\net10.0\LawyerAssistant.
 C:\LawyerAssistant\src\LawyerAssistant.Domain\obj\Debug\net10.0\refint\LawyerAssistant.Domain.dll
 C:\LawyerAssistant\src\LawyerAssistant.Domain\obj\Debug\net10.0\LawyerAssistant.Domain.pdb
 C:\LawyerAssistant\src\LawyerAssistant.Domain\obj\Debug\net10.0\ref\LawyerAssistant.Domain.dll
+C:\LawyerAssistant\src\LawyerAssistant.Domain\obj\Debug\net10.0\LawyerAssistant.Domain.sourcelink.json
