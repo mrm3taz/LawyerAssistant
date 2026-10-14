@@ -21,6 +21,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Case> Cases => Set<Case>();
     public DbSet<CaseNote> CaseNotes => Set<CaseNote>();
     public DbSet<CaseClientAccess> CaseClientAccesses => Set<CaseClientAccess>();
+    public DbSet<CaseLawyerAccess> CaseLawyerAccesses => Set<CaseLawyerAccess>();
     public DbSet<LegalDocument> Documents => Set<LegalDocument>();
     public DbSet<DocumentVersion> DocumentVersions => Set<DocumentVersion>();
     public DbSet<CalendarEvent> CalendarEvents => Set<CalendarEvent>();

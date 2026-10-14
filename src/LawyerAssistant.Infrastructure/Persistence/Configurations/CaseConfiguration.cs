@@ -11,12 +11,16 @@ public class CaseConfiguration : IEntityTypeConfiguration<Case>
     {
         b.Property(x => x.CaseNumber).HasMaxLength(50).IsRequired();
         b.Property(x => x.Title).HasMaxLength(300).IsRequired();
-        b.Property(x => x.Court).HasMaxLength(200);
+        b.Property(x => x.Court).HasMaxLength(300);
+        b.Property(x => x.CourtType).HasMaxLength(40);
+        b.Property(x => x.Governorate).HasMaxLength(40);
+        b.Property(x => x.CourtCode).HasMaxLength(60);
         b.Property(x => x.Description).HasMaxLength(4000);
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
 
-        // Case numbers are unique, but a soft-deleted case does not block reuse.
-        b.HasIndex(x => x.CaseNumber).IsUnique().HasFilter("\"IsDeleted\" = false");
+        // The same number (for example 220/2025) can exist in different courts, but not twice in one court.
+        // A soft-deleted case does not block reuse.
+        b.HasIndex(x => new { x.CaseNumber, x.CourtCode }).IsUnique().HasFilter("\"IsDeleted\" = false");
         b.HasIndex(x => x.ResponsibleLawyerId);
 
         b.HasOne(x => x.Client).WithMany(c => c.Cases)

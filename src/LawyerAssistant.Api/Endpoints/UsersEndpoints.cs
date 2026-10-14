@@ -13,12 +13,13 @@ public static class UsersEndpoints
     {
         var g = app.MapGroup("/api/users");
 
-        // Staff can see the account list (to pick a lawyer or find a client account by email).
-        g.MapGet("/", List).RequireAuthorization(Policies.Staff);
-
-        // Only admins change roles and activation.
+        // The full account list (all emails and roles) is for admins only.
+        g.MapGet("/", List).RequireAuthorization(p => p.RequireRole(Roles.Admin));
         g.MapPut("/{id:guid}/role", SetRole).RequireAuthorization(p => p.RequireRole(Roles.Admin));
         g.MapPut("/{id:guid}/active", SetActive).RequireAuthorization(p => p.RequireRole(Roles.Admin));
+
+        // Lawyers can see the other lawyers (name and email only), to invite them to a case.
+        g.MapGet("/lawyers", Lawyers).RequireAuthorization(Policies.Staff);
     }
 
     private static async Task<IResult> List(UserManager<AppUser> users, CancellationToken ct)
@@ -31,6 +32,19 @@ public static class UsersEndpoints
             var roles = await users.GetRolesAsync(u);
             result.Add(new UserDto(u.Id, u.FullName, u.Email ?? "", roles.ToList(), u.IsActive));
         }
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> Lawyers(UserManager<AppUser> users)
+    {
+        var lawyers = await users.GetUsersInRoleAsync(Roles.Lawyer);
+
+        var result = lawyers
+            .Where(u => u.IsActive)
+            .OrderBy(u => u.FullName)
+            .Select(u => new UserDto(u.Id, u.FullName, u.Email ?? "", new List<string> { Roles.Lawyer }, u.IsActive))
+            .ToList();
+
         return Results.Ok(result);
     }
 

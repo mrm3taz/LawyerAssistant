@@ -63,6 +63,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapAuth();
+app.MapAccount();
 app.MapUsers();
 app.MapClients();
 app.MapCases();

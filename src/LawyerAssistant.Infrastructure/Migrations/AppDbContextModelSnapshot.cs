@@ -265,8 +265,16 @@ namespace LawyerAssistant.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("Court")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("CourtCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("CourtType")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -277,6 +285,10 @@ namespace LawyerAssistant.Infrastructure.Migrations
                     b.Property<string>("Description")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("Governorate")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
@@ -302,15 +314,83 @@ namespace LawyerAssistant.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CaseNumber")
-                        .IsUnique()
-                        .HasFilter("\"IsDeleted\" = false");
-
                     b.HasIndex("ClientId");
 
                     b.HasIndex("ResponsibleLawyerId");
 
+                    b.HasIndex("CaseNumber", "CourtCode")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = false");
+
                     b.ToTable("Cases");
+                });
+
+            modelBuilder.Entity("LawyerAssistant.Domain.Cases.CaseClientAccess", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("CaseId", "UserId")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.ToTable("CaseClientAccesses");
+                });
+
+            modelBuilder.Entity("LawyerAssistant.Domain.Cases.CaseLawyerAccess", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("CaseId", "UserId")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.ToTable("CaseLawyerAccesses");
                 });
 
             modelBuilder.Entity("LawyerAssistant.Domain.Cases.CaseNote", b =>
@@ -328,6 +408,9 @@ namespace LawyerAssistant.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSharedWithClient")
                         .HasColumnType("boolean");
 
                     b.Property<string>("Text")
@@ -465,6 +548,9 @@ namespace LawyerAssistant.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSharedWithClient")
                         .HasColumnType("boolean");
 
                     b.Property<string>("Title")
@@ -850,6 +936,40 @@ namespace LawyerAssistant.Infrastructure.Migrations
                     b.Navigation("Client");
                 });
 
+            modelBuilder.Entity("LawyerAssistant.Domain.Cases.CaseClientAccess", b =>
+                {
+                    b.HasOne("LawyerAssistant.Domain.Cases.Case", "Case")
+                        .WithMany("ClientAccesses")
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LawyerAssistant.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Case");
+                });
+
+            modelBuilder.Entity("LawyerAssistant.Domain.Cases.CaseLawyerAccess", b =>
+                {
+                    b.HasOne("LawyerAssistant.Domain.Cases.Case", "Case")
+                        .WithMany("LawyerAccesses")
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LawyerAssistant.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Case");
+                });
+
             modelBuilder.Entity("LawyerAssistant.Domain.Cases.CaseNote", b =>
                 {
                     b.HasOne("LawyerAssistant.Domain.Cases.Case", "Case")
@@ -963,9 +1083,13 @@ namespace LawyerAssistant.Infrastructure.Migrations
 
             modelBuilder.Entity("LawyerAssistant.Domain.Cases.Case", b =>
                 {
+                    b.Navigation("ClientAccesses");
+
                     b.Navigation("Deadlines");
 
                     b.Navigation("Documents");
+
+                    b.Navigation("LawyerAccesses");
 
                     b.Navigation("Notes");
                 });

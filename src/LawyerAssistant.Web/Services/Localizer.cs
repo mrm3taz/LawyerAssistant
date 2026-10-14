@@ -11,7 +11,9 @@ public class Localizer(ProtectedLocalStorage storage, IJSRuntime js)
     public string Culture { get; private set; } = "en";
     public bool IsRtl => Culture == "ar";
 
-    public string this[string key] => Translations.Get(key, Culture);
+    /// <summary>Newer texts (TranslationsExtra) win over the original list.</summary>
+    public string this[string key] =>
+        TranslationsExtra.TryGet(key, Culture) ?? Translations.Get(key, Culture);
 
     public async Task InitializeAsync()
     {

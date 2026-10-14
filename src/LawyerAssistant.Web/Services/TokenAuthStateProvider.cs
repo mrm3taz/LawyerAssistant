@@ -53,6 +53,18 @@ public class TokenAuthStateProvider(ProtectedSessionStorage storage) : Authentic
         NotifyAuthenticationStateChanged(GetAuthenticationStateAsync());
     }
 
+    /// <summary>Keeps the name shown in the top bar in sync after the profile is edited.</summary>
+    public async Task UpdateFullNameAsync(string fullName)
+    {
+        if (_session is null) return;
+
+        _session = _session with { FullName = fullName };
+
+        try { await storage.SetAsync(Key, _session); } catch { /* ignore */ }
+
+        NotifyAuthenticationStateChanged(GetAuthenticationStateAsync());
+    }
+
     public async Task LogoutAsync()
     {
         _session = null;

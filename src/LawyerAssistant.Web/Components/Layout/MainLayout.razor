@@ -36,12 +36,26 @@
                     <MudText Typo="Typo.h6" Class="brand">@L["App.Title"]</MudText>
                     <MudSpacer />
                     <LanguageSwitch />
+
+                    @* User menu: avatar and name open Profile, Settings and Sign out *@
                     <MudMenu>
                         <ActivatorContent>
-                            <MudButton Color="Color.Inherit" StartIcon="@Icons.Material.Filled.AccountCircle">@Auth.Session?.FullName</MudButton>
+                            <div class="d-flex align-center" style="cursor:pointer;">
+                                <MudAvatar Size="Size.Small" Color="Color.Secondary">@Fmt.Initials(Auth.Session?.FullName)</MudAvatar>
+                                <span class="d-none d-sm-inline mx-2">@Auth.Session?.FullName</span>
+                                <MudIcon Icon="@Icons.Material.Filled.ArrowDropDown" Size="Size.Small" />
+                            </div>
                         </ActivatorContent>
                         <ChildContent>
-                            <MudMenuItem Disabled="true">@RoleText</MudMenuItem>
+                            <div class="px-4 py-2">
+                                <MudText Typo="Typo.subtitle2">@Auth.Session?.FullName</MudText>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@Auth.Session?.Email</MudText>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">@RoleText</MudText>
+                            </div>
+                            <MudDivider />
+                            <MudMenuItem Href="/profile" Icon="@Icons.Material.Filled.Person">@L["Menu.Profile"]</MudMenuItem>
+                            <MudMenuItem Href="/settings" Icon="@Icons.Material.Filled.Settings">@L["Menu.Settings"]</MudMenuItem>
+                            <MudDivider />
                             <MudMenuItem Icon="@Icons.Material.Filled.Logout" OnClick="LogoutAsync">@L["Auth.Logout"]</MudMenuItem>
                         </ChildContent>
                     </MudMenu>

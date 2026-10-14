@@ -10,11 +10,16 @@ public record CaseNoteDto(
 
 public record CaseClientUserDto(Guid UserId, string FullName, string Email);
 
+public record CaseLawyerUserDto(Guid UserId, string FullName, string Email);
+
 public record CaseDetailsDto(
     Guid Id,
     string CaseNumber,
     string Title,
     string? Court,
+    string? CourtType,
+    string? Governorate,
+    string? CourtCode,
     string? Description,
     string Status,
     Guid ClientId,
@@ -22,4 +27,5 @@ public record CaseDetailsDto(
     Guid ResponsibleLawyerId,
     string ResponsibleLawyerName,
     List<CaseNoteDto> Notes,
-    List<CaseClientUserDto> ClientUsers);
+    List<CaseClientUserDto> ClientUsers,
+    List<CaseLawyerUserDto> LawyerUsers);

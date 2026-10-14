@@ -1,2 +1,10 @@
 <Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LawyerAssistant.Api/LawyerAssistant.Api.csproj" />
+    <Project Path="src/LawyerAssistant.Application/LawyerAssistant.Application.csproj" />
+    <Project Path="src/LawyerAssistant.Contracts/LawyerAssistant.Contracts.csproj" />
+    <Project Path="src/LawyerAssistant.Domain/LawyerAssistant.Domain.csproj" />
+    <Project Path="src/LawyerAssistant.Infrastructure/LawyerAssistant.Infrastructure.csproj" />
+    <Project Path="src/LawyerAssistant.Web/LawyerAssistant.Web.csproj" />
+  </Folder>
 </Solution>

@@ -67,5 +67,18 @@ public static class CasesEndpoints
                 await handler.HandleAsync(id, userId, ct);
                 return Results.NoContent();
             }).RequireAuthorization(Policies.Staff);
+
+        // Other lawyers invited to the case (owner or admin only)
+        g.MapPost("/{id:guid}/lawyers",
+            async (Guid id, AddCaseLawyerRequest req, AddCaseLawyerHandler handler, CancellationToken ct) =>
+                Results.Ok(await handler.HandleAsync(id, req, ct)))
+            .RequireAuthorization(Policies.Staff);
+
+        g.MapDelete("/{id:guid}/lawyers/{userId:guid}",
+            async (Guid id, Guid userId, RemoveCaseLawyerHandler handler, CancellationToken ct) =>
+            {
+                await handler.HandleAsync(id, userId, ct);
+                return Results.NoContent();
+            }).RequireAuthorization(Policies.Staff);
     }
 }

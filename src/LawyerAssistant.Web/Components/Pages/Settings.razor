@@ -1,0 +1,39 @@
+@page "/settings"
+@inject Localizer L
+@inject TokenAuthStateProvider Auth
+@inject NavigationManager Nav
+
+<PageTitle>@L["Settings.Title"] - @L["App.Title"]</PageTitle>
+
+<MudText Typo="Typo.h4" Class="page-title mb-4">@L["Settings.Title"]</MudText>
+
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="6">
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudText Typo="Typo.subtitle1" Class="mb-3">@L["Settings.Language"]</MudText>
+            <MudSelect T="string" Value="@L.Culture" ValueChanged="ChangeLanguageAsync" Variant="Variant.Outlined">
+                <MudSelectItem Value="@("en")">English</MudSelectItem>
+                <MudSelectItem Value="@("ar")">العربية</MudSelectItem>
+            </MudSelect>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="6">
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudText Typo="Typo.subtitle1" Class="mb-3">@L["Settings.Session"]</MudText>
+            <InfoItem Label="@L["Auth.Email"]" Value="@Auth.Session?.Email" />
+            @if (Auth.Session is not null)
+            {
+                <InfoItem Label="@L["Settings.SessionExpires"]" Value="@Fmt.When(Auth.Session.ExpiresAtUtc)" />
+            }
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private async Task ChangeLanguageAsync(string culture)
+    {
+        await L.SetLanguageAsync(culture);
+        Nav.NavigateTo(Nav.Uri, forceLoad: true);   // reload so every page picks up the new language
+    }
+}

@@ -17,4 +17,16 @@ public static class Fmt
         }
         return $"{size:0.#} {units[i]}";
     }
+
+    /// <summary>First letters of the first and last name, for the avatar.</summary>
+    public static string Initials(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "?";
+
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var first = parts[0][0];
+        return parts.Length > 1
+            ? $"{first}{parts[^1][0]}".ToUpperInvariant()
+            : first.ToString().ToUpperInvariant();
+    }
 }

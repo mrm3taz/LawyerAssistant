@@ -8,5 +8,7 @@ public record CaseListItemDto(
     Guid ClientId,
     string ClientName,
     string? Court,
+    string? CourtCode,
     Guid ResponsibleLawyerId,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    string ResponsibleLawyerName = "");

@@ -9,8 +9,25 @@
             <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
         }
         <MudForm @ref="_form">
-            <MudTextField @bind-Value="Model.CaseNumber" Label="@L["Case.Number"]" Required="true"
-                          RequiredError="@L["Validation.Required"]" Disabled="IsEdit" Variant="Variant.Outlined" Class="mb-3" />
+
+            @* ---- Case number: number / year ---- *@
+            @if (IsEdit)
+            {
+                <MudTextField Value="@Model.CaseNumber" Label="@L["Case.Number"]" ReadOnly="true"
+                              Variant="Variant.Outlined" Class="mb-3" />
+            }
+            else
+            {
+                <div class="d-flex align-start">
+                    <MudTextField @bind-Value="Model.NumberPart" Label="@L["Case.NumberOnly"]" Immediate="true"
+                                  Variant="Variant.Outlined" Style="flex:2;" InputMode="InputMode.numeric" />
+                    <MudText Typo="Typo.h5" Class="mx-2 mt-3">/</MudText>
+                    <MudTextField @bind-Value="Model.YearPart" Label="@L["Case.Year"]" Immediate="true"
+                                  Variant="Variant.Outlined" Style="flex:1;" InputMode="InputMode.numeric" />
+                </div>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-3">@L["Case.NumberFormatHint"]</MudText>
+            }
+
             <MudTextField @bind-Value="Model.Title" Label="@L["Case.CaseTitle"]" Required="true"
                           RequiredError="@L["Validation.Required"]" Variant="Variant.Outlined" Class="mb-3" />
 
@@ -24,7 +41,40 @@
                 </MudSelect>
             }
 
-            <MudTextField @bind-Value="Model.Court" Label="@L["Case.Court"]" Variant="Variant.Outlined" Class="mb-3" />
+            @* ---- Court: type, then governorate, then the court itself ---- *@
+            @if (IsEdit && !string.IsNullOrWhiteSpace(Model.LegacyCourt) && string.IsNullOrEmpty(Model.CourtCode))
+            {
+                <MudAlert Severity="Severity.Normal" Variant="Variant.Outlined" Class="mb-3">
+                    @L["Case.LegacyCourt"]: @Model.LegacyCourt
+                </MudAlert>
+            }
+
+            <MudSelect T="string" Value="Model.CourtType" ValueChanged="OnTypeChanged"
+                       Label="@L["Case.CourtType"]" Variant="Variant.Outlined" Class="mb-3">
+                @foreach (var t in CourtCatalog.Types)
+                {
+                    <MudSelectItem Value="@t.Code">@(L.IsRtl ? t.Ar : t.En)</MudSelectItem>
+                }
+            </MudSelect>
+
+            <MudSelect T="string" Value="Model.Governorate" ValueChanged="OnGovernorateChanged"
+                       Label="@L["Case.Governorate"]" Variant="Variant.Outlined" Class="mb-3"
+                       Disabled="@string.IsNullOrEmpty(Model.CourtType)">
+                @foreach (var g in GovernorateOptions)
+                {
+                    <MudSelectItem Value="@g.Code">@(L.IsRtl ? g.Ar : g.En)</MudSelectItem>
+                }
+            </MudSelect>
+
+            <MudSelect T="string" @bind-Value="Model.CourtCode"
+                       Label="@L["Case.Court"]" Variant="Variant.Outlined" Class="mb-1"
+                       Disabled="@string.IsNullOrEmpty(Model.Governorate)">
+                @foreach (var c in CourtOptions)
+                {
+                    <MudSelectItem Value="@c.Code">@(L.IsRtl ? c.Ar : c.En)</MudSelectItem>
+                }
+            </MudSelect>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-3">@L["Case.CourtHint"]</MudText>
 
             @if (IsEdit)
             {
@@ -67,6 +117,17 @@
     private List<ClientDto> _clients = new();
     private List<UserDto> _lawyers = new();
 
+    // The governorate list depends on the court type, and the court list on both.
+    private IEnumerable<GovernorateInfo> GovernorateOptions =>
+        string.IsNullOrEmpty(Model.CourtType)
+            ? Enumerable.Empty<GovernorateInfo>()
+            : CourtCatalog.GovernoratesFor(Model.CourtType);
+
+    private IEnumerable<CourtInfo> CourtOptions =>
+        string.IsNullOrEmpty(Model.CourtType) || string.IsNullOrEmpty(Model.Governorate)
+            ? Enumerable.Empty<CourtInfo>()
+            : CourtCatalog.CourtsFor(Model.CourtType, Model.Governorate);
+
     protected override async Task OnInitializedAsync()
     {
         if (!IsEdit && !LockClient)
@@ -76,6 +137,7 @@
             else _error = clients.Error;
         }
 
+        // Only admins can pick another lawyer (the full user list is admin-only).
         if (Auth.IsAdmin)
         {
             var users = await Api.GetAsync<List<UserDto>>("api/users");
@@ -86,6 +148,27 @@
         }
     }
 
+    private void OnTypeChanged(string value)
+    {
+        Model.CourtType = value;
+        Model.Governorate = "";
+        Model.CourtCode = "";
+
+        var governorates = CourtCatalog.GovernoratesFor(value).ToList();
+        if (governorates.Count == 1)
+            OnGovernorateChanged(governorates[0].Code);   // only one choice: pick it for the user
+    }
+
+    private void OnGovernorateChanged(string value)
+    {
+        Model.Governorate = value;
+        Model.CourtCode = "";
+
+        var courts = CourtCatalog.CourtsFor(Model.CourtType, value).ToList();
+        if (courts.Count == 1)
+            Model.CourtCode = courts[0].Code;
+    }
+
     private void Cancel() => MudDialog.Cancel();
 
     private async Task SaveAsync()
@@ -93,9 +176,28 @@
         await _form.ValidateAsync();
         if (!_form.IsValid) return;
 
-        if (!IsEdit && Model.ClientId == Guid.Empty)
+        if (!IsEdit)
         {
-            _error = L["Validation.ChooseClient"];
+            if (!Model.HasValidNumber())
+            {
+                _error = L["Case.InvalidNumber"];
+                return;
+            }
+            if (Model.ClientId == Guid.Empty)
+            {
+                _error = L["Validation.ChooseClient"];
+                return;
+            }
+            if (string.IsNullOrEmpty(Model.CourtCode))
+            {
+                _error = L["Case.ChooseCourt"];
+                return;
+            }
+        }
+        else if (!string.IsNullOrEmpty(Model.CourtType) && string.IsNullOrEmpty(Model.CourtCode))
+        {
+            // Started choosing a new court but did not finish.
+            _error = L["Case.ChooseCourt"];
             return;
         }
 
@@ -117,4 +219,3 @@
         MudDialog.Close(DialogResult.Ok(true));
     }
 }
-

@@ -1,0 +1,177 @@
+@page "/profile"
+@inject ApiClient Api
+@inject Localizer L
+@inject TokenAuthStateProvider Auth
+@inject ISnackbar Snackbar
+
+<PageTitle>@L["Profile.Title"] - @L["App.Title"]</PageTitle>
+
+<MudText Typo="Typo.h4" Class="page-title mb-4">@L["Profile.Title"]</MudText>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Secondary" />
+}
+else if (_loadError is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_loadError</MudAlert>
+    <MudButton Variant="Variant.Outlined" OnClick="LoadAsync">@L["Common.Retry"]</MudButton>
+}
+else if (_profile is not null)
+{
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="6">
+            <MudPaper Class="pa-4" Elevation="1">
+                <div class="d-flex align-center mb-4">
+                    <MudAvatar Size="Size.Large" Color="Color.Secondary">@Fmt.Initials(_name)</MudAvatar>
+                    <div class="mx-3">
+                        <MudText Typo="Typo.h6">@_name</MudText>
+                        <div>
+                            @foreach (var r in _profile.Roles)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Primary">@L["Role." + r]</MudChip>
+                            }
+                            @if (_profile.Roles.Count == 0)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Warning">@L["Role.None"]</MudChip>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <MudText Typo="Typo.subtitle1" Class="mb-3">@L["Profile.Info"]</MudText>
+
+                @if (_infoError is not null)
+                {
+                    <MudAlert Severity="Severity.Error" Class="mb-3">@_infoError</MudAlert>
+                }
+
+                <MudTextField @bind-Value="_name" Label="@L["Auth.FullName"]" Variant="Variant.Outlined" Class="mb-3" />
+                <MudTextField Value="@_profile.Email" Label="@L["Auth.Email"]" ReadOnly="true" Disabled="true"
+                              Variant="Variant.Outlined" Class="mb-3" />
+                <MudTextField @bind-Value="_phone" Label="@L["Profile.Phone"]" Variant="Variant.Outlined" Class="mb-4" />
+
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveProfileAsync" Disabled="_savingInfo">
+                    @L["Common.Save"]
+                </MudButton>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudPaper Class="pa-4" Elevation="1">
+                <MudText Typo="Typo.subtitle1" Class="mb-3">@L["Profile.Password"]</MudText>
+
+                @if (_passwordError is not null)
+                {
+                    <MudAlert Severity="Severity.Error" Class="mb-3">@_passwordError</MudAlert>
+                }
+
+                <MudTextField @bind-Value="_currentPassword" Label="@L["Profile.CurrentPassword"]" InputType="InputType.Password"
+                              Variant="Variant.Outlined" Class="mb-3" />
+                <MudTextField @bind-Value="_newPassword" Label="@L["Profile.NewPassword"]" InputType="InputType.Password"
+                              HelperText="@L["Auth.PasswordHint"]" Variant="Variant.Outlined" Class="mb-3" />
+                <MudTextField @bind-Value="_confirmPassword" Label="@L["Auth.ConfirmPassword"]" InputType="InputType.Password"
+                              Variant="Variant.Outlined" Class="mb-4" />
+
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ChangePasswordAsync" Disabled="_savingPassword">
+                    @L["Profile.Password"]
+                </MudButton>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private ProfileDto? _profile;
+    private string _name = "";
+    private string? _phone;
+
+    private string _currentPassword = "";
+    private string _newPassword = "";
+    private string _confirmPassword = "";
+
+    private bool _loading = true;
+    private bool _savingInfo;
+    private bool _savingPassword;
+    private string? _loadError;
+    private string? _infoError;
+    private string? _passwordError;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _loadError = null;
+
+        var result = await Api.GetAsync<ProfileDto>("api/account/profile");
+        if (result.Ok && result.Value is not null)
+        {
+            _profile = result.Value;
+            _name = _profile.FullName;
+            _phone = _profile.PhoneNumber;
+        }
+        else
+        {
+            _loadError = result.Error ?? L["Common.Error"];
+        }
+
+        _loading = false;
+    }
+
+    private async Task SaveProfileAsync()
+    {
+        _infoError = null;
+
+        if (string.IsNullOrWhiteSpace(_name))
+        {
+            _infoError = L["Validation.Required"];
+            return;
+        }
+
+        _savingInfo = true;
+        var result = await Api.PutAsync("api/account/profile", new UpdateProfileRequest(_name.Trim(), _phone));
+        _savingInfo = false;
+
+        if (!result.Ok)
+        {
+            _infoError = result.Error ?? L["Common.Error"];
+            return;
+        }
+
+        await Auth.UpdateFullNameAsync(_name.Trim());
+        Snackbar.Add(L["Profile.Saved"], Severity.Success);
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        _passwordError = null;
+
+        if (string.IsNullOrEmpty(_currentPassword) || string.IsNullOrEmpty(_newPassword))
+        {
+            _passwordError = L["Validation.Required"];
+            return;
+        }
+        if (_newPassword != _confirmPassword)
+        {
+            _passwordError = L["Auth.PasswordMismatch"];
+            return;
+        }
+
+        _savingPassword = true;
+        var result = await Api.PostAsync("api/account/change-password",
+            new ChangePasswordRequest(_currentPassword, _newPassword));
+        _savingPassword = false;
+
+        if (!result.Ok)
+        {
+            _passwordError = result.Error ?? L["Common.Error"];
+            return;
+        }
+
+        _currentPassword = "";
+        _newPassword = "";
+        _confirmPassword = "";
+        Snackbar.Add(L["Profile.PasswordChanged"], Severity.Success);
+    }
+}

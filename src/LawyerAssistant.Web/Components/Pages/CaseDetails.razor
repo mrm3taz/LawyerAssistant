@@ -60,10 +60,16 @@ else if (_case is not null)
                     </InfoItem>
                 </MudItem>
                 <MudItem xs="12" sm="6" md="4">
-                    <InfoItem Label="@L["Case.Court"]" Value="@_case.Court" />
+                    <InfoItem Label="@L["Case.Lawyer"]" Value="@_case.ResponsibleLawyerName" />
                 </MudItem>
                 <MudItem xs="12" sm="6" md="4">
-                    <InfoItem Label="@L["Case.Lawyer"]" Value="@_case.ResponsibleLawyerName" />
+                    <InfoItem Label="@L["Case.CourtType"]" Value="@CourtText.Type(_case.CourtType, L.IsRtl)" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="4">
+                    <InfoItem Label="@L["Case.Governorate"]" Value="@CourtText.Governorate(_case.Governorate, L.IsRtl)" />
+                </MudItem>
+                <MudItem xs="12" sm="12" md="8">
+                    <InfoItem Label="@L["Case.Court"]" Value="@CourtText.Court(_case.CourtCode, _case.Court, L.IsRtl)" />
                 </MudItem>
                 <MudItem xs="12">
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["Case.Description"]</MudText>
@@ -231,6 +237,61 @@ else if (_case is not null)
                     </MudPaper>
                 }
             </MudTabPanel>
+
+            @* ---------- Lawyer access (staff only) ---------- *@
+            <MudTabPanel Text="@($"{L["Case.LawyerAccess"]} ({_case.LawyerUsers.Count + 1})")">
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">@L["Case.LawyerAccessHelp"]</MudAlert>
+
+                @if (CanManageAccess)
+                {
+                    <div class="d-flex align-center flex-wrap mb-4">
+                        <MudSelect T="string" @bind-Value="_lawyerEmail" Label="@L["Case.ChooseLawyer"]"
+                                   Variant="Variant.Outlined" Margin="Margin.Dense" Class="mx-2" Style="min-width:280px;">
+                            @foreach (var u in AvailableLawyers)
+                            {
+                                <MudSelectItem Value="@u.Email">@u.FullName (@u.Email)</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddLawyerAsync"
+                                   Disabled="@(_lawyerBusy || string.IsNullOrWhiteSpace(_lawyerEmail))">
+                            @L["Case.AddLawyer"]
+                        </MudButton>
+                    </div>
+                }
+
+                @* The owner *@
+                <MudPaper Outlined="true" Class="pa-3 mb-2">
+                    <div class="d-flex align-center">
+                        <MudIcon Icon="@Icons.Material.Filled.Gavel" Color="Color.Secondary" Class="mx-2" />
+                        <MudText>@_case.ResponsibleLawyerName</MudText>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Class="mx-2">@L["Case.Owner"]</MudChip>
+                    </div>
+                </MudPaper>
+
+                @if (_case.LawyerUsers.Count == 0)
+                {
+                    <MudText Class="mud-text-secondary mt-2">@L["Case.NoLawyerUsers"]</MudText>
+                }
+                @foreach (var u in _case.LawyerUsers)
+                {
+                    <MudPaper Outlined="true" Class="pa-3 mb-2">
+                        <div class="d-flex align-center">
+                            <MudIcon Icon="@Icons.Material.Filled.Person" Color="Color.Secondary" Class="mx-2" />
+                            <div>
+                                <MudText>@u.FullName</MudText>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@u.Email</MudText>
+                            </div>
+                            <MudSpacer />
+                            @if (CanManageAccess)
+                            {
+                                <MudButton Size="Size.Small" Color="Color.Error" OnClick="@(() => RemoveLawyerAsync(u))">
+                                    @L["Case.Remove"]
+                                </MudButton>
+                            }
+                        </div>
+                    </MudPaper>
+                }
+            </MudTabPanel>
         }
     </MudTabs>
 }
@@ -243,6 +304,7 @@ else if (_case is not null)
 
     private CaseDetailsDto? _case;
     private List<DocumentListItemDto> _docs = new();
+    private List<UserDto> _lawyerChoices = new();
 
     private string _newNote = "";
     private bool _shareNote;
@@ -251,10 +313,21 @@ else if (_case is not null)
     private string _clientEmail = "";
     private bool _clientBusy;
 
+    private string _lawyerEmail = "";
+    private bool _lawyerBusy;
+
     private bool _loading = true;
     private string? _error;
 
     private bool IsStaff => Auth.IsAdmin || Auth.IsInRole("Lawyer");
+
+    /// <summary>Only the owner or an admin can invite or remove lawyers.</summary>
+    private bool CanManageAccess =>
+        IsStaff && _case is not null && (Auth.IsAdmin || _case.ResponsibleLawyerId == Auth.Session?.UserId);
+
+    private IEnumerable<UserDto> AvailableLawyers =>
+        _lawyerChoices.Where(u => u.Id != _case?.ResponsibleLawyerId
+                                  && !(_case?.LawyerUsers.Any(l => l.UserId == u.Id) ?? false));
 
     protected override async Task OnParametersSetAsync()
     {
@@ -278,6 +351,12 @@ else if (_case is not null)
         else _error = c.Error ?? L["Common.Error"];
 
         if (d.Ok) _docs = d.Value ?? new();
+
+        if (CanManageAccess && _lawyerChoices.Count == 0)
+        {
+            var lawyers = await Api.GetAsync<List<UserDto>>("api/users/lawyers");
+            if (lawyers.Ok) _lawyerChoices = lawyers.Value ?? new();
+        }
     }
 
     // ---------- case ----------
@@ -489,5 +568,39 @@ else if (_case is not null)
         }
 
         _case?.ClientUsers.Remove(user);
+    }
+
+    // ---------- lawyer access ----------
+
+    private async Task AddLawyerAsync()
+    {
+        if (_case is null || string.IsNullOrWhiteSpace(_lawyerEmail)) return;
+
+        _lawyerBusy = true;
+        var result = await Api.PostAsync<CaseLawyerUserDto>(
+            $"api/cases/{Id}/lawyers", new AddCaseLawyerRequest(_lawyerEmail));
+        _lawyerBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+            return;
+        }
+
+        _case.LawyerUsers.Add(result.Value);
+        _lawyerEmail = "";
+        Snackbar.Add(L["Common.Saved"], Severity.Success);
+    }
+
+    private async Task RemoveLawyerAsync(CaseLawyerUserDto user)
+    {
+        var result = await Api.DeleteAsync($"api/cases/{Id}/lawyers/{user.UserId}");
+        if (!result.Ok)
+        {
+            Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+            return;
+        }
+
+        _case?.LawyerUsers.Remove(user);
     }
 }

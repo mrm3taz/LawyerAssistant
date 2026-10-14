@@ -8,8 +8,9 @@ namespace LawyerAssistant.Application.Cases;
 
 /// <summary>
 /// Row-level access:
-/// admins see every case, lawyers see their own cases,
-/// client accounts see only the cases they were added to.
+/// admins see every case;
+/// a lawyer sees the cases they own plus cases another lawyer invited them to;
+/// a client account sees only the cases it was added to.
 /// </summary>
 public static class CaseAccess
 {
@@ -20,7 +21,8 @@ public static class CaseAccess
         var userId = user.UserId;
 
         if (user.IsInRole(Roles.Lawyer))
-            return query.Where(c => c.ResponsibleLawyerId == userId);
+            return query.Where(c => c.ResponsibleLawyerId == userId
+                                    || c.LawyerAccesses.Any(a => a.UserId == userId));
 
         if (user.IsInRole(Roles.Client))
             return query.Where(c => c.ClientAccesses.Any(a => a.UserId == userId));
@@ -35,5 +37,12 @@ public static class CaseAccess
         var found = await db.Cases.AsNoTracking().VisibleTo(user)
             .FirstOrDefaultAsync(c => c.Id == caseId, ct);
         return found ?? throw new NotFoundException("Case not found.");
+    }
+
+    /// <summary>Only the owner or an admin may invite or remove other lawyers.</summary>
+    public static void EnsureOwnerOrAdmin(Case c, ICurrentUser user)
+    {
+        if (!user.IsAdmin && c.ResponsibleLawyerId != user.UserId)
+            throw new ForbiddenException("Only the responsible lawyer or an admin can manage lawyer access.");
     }
 }

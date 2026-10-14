@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LawyerAssistant.Application.Cases;
 
-public class ListCasesHandler(IAppDbContext db, ICurrentUser user)
+public class ListCasesHandler(IAppDbContext db, ICurrentUser user, IUserDirectory directory)
 {
     public async Task<List<CaseListItemDto>> HandleAsync(CancellationToken ct)
     {
@@ -14,6 +14,13 @@ public class ListCasesHandler(IAppDbContext db, ICurrentUser user)
             .Select(CaseRow.Projection)
             .ToListAsync(ct);
 
-        return rows.Select(r => r.ToDto()).ToList();
+        var people = await directory.GetUsersAsync(rows.Select(r => r.ResponsibleLawyerId), ct);
+
+        return rows
+            .Select(r => r.ToDto() with
+            {
+                ResponsibleLawyerName = people.TryGetValue(r.ResponsibleLawyerId, out var p) ? p.FullName : "-"
+            })
+            .ToList();
     }
 }

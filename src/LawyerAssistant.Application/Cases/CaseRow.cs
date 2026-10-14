@@ -13,14 +13,15 @@ public record CaseRow(
     Guid ClientId,
     string ClientName,
     string? Court,
+    string? CourtCode,
     Guid ResponsibleLawyerId,
     DateTime CreatedAtUtc)
 {
     public static Expression<Func<Case, CaseRow>> Projection => c => new CaseRow(
         c.Id, c.CaseNumber, c.Title, c.Status, c.ClientId, c.Client.FullName,
-        c.Court, c.ResponsibleLawyerId, c.CreatedAtUtc);
+        c.Court, c.CourtCode, c.ResponsibleLawyerId, c.CreatedAtUtc);
 
     public CaseListItemDto ToDto() => new(
         Id, CaseNumber, Title, Status.ToString(), ClientId, ClientName,
-        Court, ResponsibleLawyerId, CreatedAtUtc);
+        Court, CourtCode, ResponsibleLawyerId, CreatedAtUtc);
 }
