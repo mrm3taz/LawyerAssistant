@@ -7,7 +7,7 @@
     <Authorized>
         @if (!HasRole)
         {
-            @* Registered but not approved yet: no access until an admin assigns a role. *@
+            @* Only unusual legacy accounts can lack a role; new public signups are Clients. *@
             <MudLayout>
                 <MudAppBar Elevation="1" Dense="true">
                     <MudIcon Icon="@Icons.Material.Filled.Gavel" Color="Color.Secondary" Class="mx-2" />
@@ -38,14 +38,11 @@
                     <LanguageSwitch />
 
                     @* User menu: avatar and name open Profile, Settings and Sign out *@
-                    <MudMenu>
-                        <ActivatorContent>
-                            <div class="d-flex align-center" style="cursor:pointer;">
-                                <MudAvatar Size="Size.Small" Color="Color.Secondary">@Fmt.Initials(Auth.Session?.FullName)</MudAvatar>
-                                <span class="d-none d-sm-inline mx-2">@Auth.Session?.FullName</span>
-                                <MudIcon Icon="@Icons.Material.Filled.ArrowDropDown" Size="Size.Small" />
-                            </div>
-                        </ActivatorContent>
+                    @* Use MudBlazor's own clickable trigger; a plain div in ActivatorContent
+                       is not a reliable accessible menu trigger. *@
+                    <MudMenu Label="@(Auth.Session?.FullName ?? L["Menu.Profile"])"
+                             Icon="@Icons.Material.Filled.AccountCircle"
+                             Color="Color.Inherit" Variant="Variant.Text">
                         <ChildContent>
                             <div class="px-4 py-2">
                                 <MudText Typo="Typo.subtitle2">@Auth.Session?.FullName</MudText>

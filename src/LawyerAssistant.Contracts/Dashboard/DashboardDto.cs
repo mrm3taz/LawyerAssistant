@@ -10,6 +10,7 @@ public record DashboardDto(
     int TotalClients,
     int TotalCases,
     int ActiveCases,
+    int UpcomingTotal,
     List<StatusCountDto> CasesByStatus,
     List<CaseListItemDto> RecentCases,
     List<UpcomingDeadlineDto> UpcomingDeadlines);

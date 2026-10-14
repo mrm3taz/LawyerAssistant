@@ -27,6 +27,7 @@ else if (_case is not null)
             <MudText Typo="Typo.h4" Class="page-title">@_case.Title</MudText>
         </div>
         <StatusChip Status="@_case.Status" />
+        <MudButton Href="@($"/calendar?case={Id}")" StartIcon="@Icons.Material.Filled.Event" Variant="Variant.Text">@L["Nav.Calendar"]</MudButton>
         <MudSpacer />
         @if (IsStaff)
         {
@@ -83,6 +84,11 @@ else if (_case is not null)
             @if (IsStaff)
             {
                 <MudTextField @bind-Value="_newNote" Placeholder="@L["Case.NoteHint"]" Lines="3" Variant="Variant.Outlined" Class="mb-2" />
+                <div class="d-flex align-center flex-wrap mb-2">
+                    <MudDatePicker @bind-Date="_noteDate" Label="@L["Schedule.NoteDate"]"
+                                   DateFormat="yyyy-MM-dd" Variant="Variant.Outlined" Clearable="true" Class="mx-2" />
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["Schedule.NoteDateHelp"]</MudText>
+                </div>
                 <div class="d-flex align-center flex-wrap mb-4">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddNoteAsync"
                                Disabled="@(_noteBusy || string.IsNullOrWhiteSpace(_newNote))">
@@ -102,6 +108,10 @@ else if (_case is not null)
                     <div class="d-flex align-center flex-wrap">
                         <MudText Typo="Typo.caption" Class="mud-text-secondary">
                             @n.AuthorName &middot; @Fmt.When(n.CreatedAtUtc)
+                            @if (n.ScheduledForUtc is { } scheduled)
+                            {
+                                <MudChip T="string" Color="Color.Warning" Size="Size.Small" Class="mx-2">@L["Schedule.Due"]: @scheduled.ToString("yyyy-MM-dd")</MudChip>
+                            }
                         </MudText>
                         @if (IsStaff)
                         {
@@ -132,9 +142,18 @@ else if (_case is not null)
             @if (IsStaff)
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile"
-                           OnClick="UploadNewAsync" Class="mb-4">
-                    @L["Doc.Upload"]
-                </MudButton>
+                           OnClick="UploadNewAsync" Class="mb-3 mx-2">@L["Doc.Upload"]</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.NoteAdd"
+                           OnClick="ToggleCreateDocument" Class="mb-3">@L["Office.New"]</MudButton>
+                @if (_creatingDoc)
+                {
+                    <div class="d-flex align-center flex-wrap mb-3">
+                        <MudTextField @bind-Value="_newDocTitle" Label="@L["Office.DocumentTitle"]"
+                                      Variant="Variant.Outlined" Class="mx-2" Style="min-width:280px" />
+                        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="CreateDocumentAsync"
+                                   Disabled="@(_docBusy || string.IsNullOrWhiteSpace(_newDocTitle))">@L["Office.CreateEdit"]</MudButton>
+                    </div>
+                }
             }
 
             @if (_docs.Count == 0)
@@ -144,6 +163,7 @@ else if (_case is not null)
 
             @foreach (var d in _docs)
             {
+                if (d.Versions.Count == 0) continue;
                 var latest = d.Versions[0];
                 <MudPaper Outlined="true" Class="pa-3 mb-3">
                     <div class="d-flex align-center flex-wrap">
@@ -163,6 +183,11 @@ else if (_case is not null)
                             <MudIconButton Icon="@(d.SharedWithClient ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
                                            Size="Size.Small" title="@L["Case.ShareWithClient"]"
                                            OnClick="@(() => ToggleDocSharingAsync(d))" />
+                            @if (CanEditOnline(latest.FileName))
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" title="@L["Office.Edit"]"
+                                               OnClick="@(() => EditDocument(d))" />
+                            }
                             <MudIconButton Icon="@Icons.Material.Filled.CloudUpload" Size="Size.Small" title="@L["Doc.NewVersion"]"
                                            OnClick="@(() => UploadVersionAsync(d))" />
                             @if (d.CanSummarize)
@@ -200,96 +225,73 @@ else if (_case is not null)
             }
         </MudTabPanel>
 
-        @* ---------- Client access (staff only) ---------- *@
+        @* ---------- Unified access management (staff only) ---------- *@
         @if (IsStaff)
         {
-            <MudTabPanel Text="@($"{L["Case.ClientAccess"]} ({_case.ClientUsers.Count})")">
-                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">@L["Case.ClientAccessHelp"]</MudAlert>
-
-                <div class="d-flex align-center flex-wrap mb-4">
-                    <MudTextField @bind-Value="_clientEmail" Label="@L["Case.ClientEmailHint"]" InputType="InputType.Email"
-                                  Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="mx-2"
-                                  Style="min-width:280px;" />
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddClientUserAsync"
-                               Disabled="@(_clientBusy || string.IsNullOrWhiteSpace(_clientEmail))">
-                        @L["Case.AddClientUser"]
-                    </MudButton>
-                </div>
-
-                @if (_case.ClientUsers.Count == 0)
+            <MudTabPanel Text="@L["Case.Access"]">
+                <MudSelect T="string" @bind-Value="_accessType" Label="@L["Case.AccessType"]"
+                           Variant="Variant.Outlined" Class="mb-4" Style="max-width:350px">
+                    <MudSelectItem Value="@("Client")">@L["Role.Client"]</MudSelectItem>
+                    <MudSelectItem Value="@("Lawyer")">@L["Role.Lawyer"]</MudSelectItem>
+                </MudSelect>
+                @if (_accessType == "Client")
                 {
-                    <MudText Class="mud-text-secondary">@L["Case.NoClientUsers"]</MudText>
-                }
-                @foreach (var u in _case.ClientUsers)
-                {
-                    <MudPaper Outlined="true" Class="pa-3 mb-2">
-                        <div class="d-flex align-center">
-                            <MudIcon Icon="@Icons.Material.Filled.Person" Color="Color.Secondary" Class="mx-2" />
-                            <div>
-                                <MudText>@u.FullName</MudText>
-                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@u.Email</MudText>
-                            </div>
-                            <MudSpacer />
-                            <MudButton Size="Size.Small" Color="Color.Error" OnClick="@(() => RemoveClientUserAsync(u))">
-                                @L["Case.Remove"]
-                            </MudButton>
-                        </div>
-                    </MudPaper>
-                }
-            </MudTabPanel>
-
-            @* ---------- Lawyer access (staff only) ---------- *@
-            <MudTabPanel Text="@($"{L["Case.LawyerAccess"]} ({_case.LawyerUsers.Count + 1})")">
-                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">@L["Case.LawyerAccessHelp"]</MudAlert>
-
-                @if (CanManageAccess)
-                {
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">@L["Case.ClientAccessHelp"]</MudAlert>
                     <div class="d-flex align-center flex-wrap mb-4">
-                        <MudSelect T="string" @bind-Value="_lawyerEmail" Label="@L["Case.ChooseLawyer"]"
-                                   Variant="Variant.Outlined" Margin="Margin.Dense" Class="mx-2" Style="min-width:280px;">
-                            @foreach (var u in AvailableLawyers)
-                            {
-                                <MudSelectItem Value="@u.Email">@u.FullName (@u.Email)</MudSelectItem>
-                            }
-                        </MudSelect>
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddLawyerAsync"
-                                   Disabled="@(_lawyerBusy || string.IsNullOrWhiteSpace(_lawyerEmail))">
-                            @L["Case.AddLawyer"]
-                        </MudButton>
+                        <MudTextField @bind-Value="_clientEmail" Label="@L["Case.ClientEmailHint"]" InputType="InputType.Email"
+                                      Variant="Variant.Outlined" Immediate="true" Class="mx-2" Style="min-width:280px" />
+                        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="AddClientUserAsync"
+                                   Disabled="@(_clientBusy || !EmailValidation.IsValid(_clientEmail))">@L["Case.AddClientUser"]</MudButton>
                     </div>
-                }
-
-                @* The owner *@
-                <MudPaper Outlined="true" Class="pa-3 mb-2">
-                    <div class="d-flex align-center">
-                        <MudIcon Icon="@Icons.Material.Filled.Gavel" Color="Color.Secondary" Class="mx-2" />
-                        <MudText>@_case.ResponsibleLawyerName</MudText>
-                        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Class="mx-2">@L["Case.Owner"]</MudChip>
-                    </div>
-                </MudPaper>
-
-                @if (_case.LawyerUsers.Count == 0)
-                {
-                    <MudText Class="mud-text-secondary mt-2">@L["Case.NoLawyerUsers"]</MudText>
-                }
-                @foreach (var u in _case.LawyerUsers)
-                {
-                    <MudPaper Outlined="true" Class="pa-3 mb-2">
-                        <div class="d-flex align-center">
-                            <MudIcon Icon="@Icons.Material.Filled.Person" Color="Color.Secondary" Class="mx-2" />
-                            <div>
-                                <MudText>@u.FullName</MudText>
-                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@u.Email</MudText>
+                    @if (_case.ClientUsers.Count == 0)
+                    {
+                        <MudText Class="mud-text-secondary">@L["Case.NoClientUsers"]</MudText>
+                    }
+                    @foreach (var u in _case.ClientUsers)
+                    {
+                        <MudPaper Outlined="true" Class="pa-3 mb-2">
+                            <div class="d-flex align-center">
+                                <MudIcon Icon="@Icons.Material.Filled.Person" Class="mx-2" />
+                                <div><MudText>@u.FullName</MudText><MudText Typo="Typo.caption">@u.Email</MudText></div>
+                                <MudSpacer />
+                                <MudButton Color="Color.Error" Size="Size.Small" OnClick="@(() => RemoveClientUserAsync(u))">@L["Case.Remove"]</MudButton>
                             </div>
-                            <MudSpacer />
-                            @if (CanManageAccess)
-                            {
-                                <MudButton Size="Size.Small" Color="Color.Error" OnClick="@(() => RemoveLawyerAsync(u))">
-                                    @L["Case.Remove"]
-                                </MudButton>
-                            }
+                        </MudPaper>
+                    }
+                }
+                else
+                {
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">@L["Case.LawyerAccessHelp"]</MudAlert>
+                    @if (CanManageAccess)
+                    {
+                        <div class="d-flex align-center flex-wrap mb-4">
+                            <MudSelect T="string" @bind-Value="_lawyerEmail" Label="@L["Case.ChooseLawyer"]" Variant="Variant.Outlined"
+                                       Style="min-width:280px" Class="mx-2">
+                                @foreach (var u in AvailableLawyers)
+                                {
+                                    <MudSelectItem Value="@u.Email">@u.FullName (@u.Email)</MudSelectItem>
+                                }
+                            </MudSelect>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddLawyerAsync"
+                                       Disabled="@(_lawyerBusy || string.IsNullOrWhiteSpace(_lawyerEmail))">@L["Case.AddLawyer"]</MudButton>
                         </div>
+                    }
+                    <MudPaper Outlined="true" Class="pa-3 mb-2">
+                        <MudText>@_case.ResponsibleLawyerName (@L["Case.Owner"])</MudText>
                     </MudPaper>
+                    @foreach (var u in _case.LawyerUsers)
+                    {
+                        <MudPaper Outlined="true" Class="pa-3 mb-2">
+                            <div class="d-flex align-center">
+                                <MudText>@u.FullName (@u.Email)</MudText>
+                                <MudSpacer />
+                                @if (CanManageAccess)
+                                {
+                                    <MudButton Color="Color.Error" Size="Size.Small" OnClick="@(() => RemoveLawyerAsync(u))">@L["Case.Remove"]</MudButton>
+                                }
+                            </div>
+                        </MudPaper>
+                    }
                 }
             </MudTabPanel>
         }
@@ -304,12 +306,17 @@ else if (_case is not null)
 
     private CaseDetailsDto? _case;
     private List<DocumentListItemDto> _docs = new();
+    private bool _creatingDoc;
+    private bool _docBusy;
+    private string _newDocTitle = "";
     private List<UserDto> _lawyerChoices = new();
 
     private string _newNote = "";
+    private DateTime? _noteDate;
     private bool _shareNote;
     private bool _noteBusy;
 
+    private string _accessType = "Client";
     private string _clientEmail = "";
     private bool _clientBusy;
 
@@ -406,7 +413,8 @@ else if (_case is not null)
 
         _noteBusy = true;
         var result = await Api.PostAsync<CaseNoteDto>(
-            $"api/cases/{Id}/notes", new AddNoteRequest(_newNote.Trim(), _shareNote));
+            $"api/cases/{Id}/notes", new AddNoteRequest(_newNote.Trim(), _shareNote,
+                _noteDate is { } date ? DateTime.SpecifyKind(date.Date.AddHours(12), DateTimeKind.Utc) : null));
         _noteBusy = false;
 
         if (!result.Ok || result.Value is null)
@@ -417,6 +425,7 @@ else if (_case is not null)
 
         _case?.Notes.Insert(0, result.Value);
         _newNote = "";
+        _noteDate = null;
         _shareNote = false;
     }
 
@@ -447,6 +456,30 @@ else if (_case is not null)
         }
 
         _case?.Notes.Remove(note);
+    }
+
+    // ---------- online office ----------
+
+    private static bool CanEditOnline(string fileName) =>
+        new[] { ".docx", ".odt", ".xlsx", ".ods", ".pptx", ".odp" }
+            .Contains(Path.GetExtension(fileName).ToLowerInvariant());
+
+    private void ToggleCreateDocument() => _creatingDoc = !_creatingDoc;
+    private void EditDocument(DocumentListItemDto doc) => Nav.NavigateTo($"/documents/{doc.Id}/edit");
+
+    private async Task CreateDocumentAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newDocTitle)) return;
+        _docBusy = true;
+        var result = await Api.PostAsync<DocumentDto>($"api/cases/{Id}/documents/new",
+            new NewOfficeDocumentRequest(_newDocTitle.Trim()));
+        _docBusy = false;
+        if (!result.Ok || result.Value is null)
+        {
+            Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+            return;
+        }
+        Nav.NavigateTo($"/documents/{result.Value.Id}/edit");
     }
 
     // ---------- files ----------
@@ -540,7 +573,11 @@ else if (_case is not null)
 
     private async Task AddClientUserAsync()
     {
-        if (_case is null || string.IsNullOrWhiteSpace(_clientEmail)) return;
+        if (_case is null || !EmailValidation.IsValid(_clientEmail))
+        {
+            Snackbar.Add(L["Validation.Email"], Severity.Warning);
+            return;
+        }
 
         _clientBusy = true;
         var result = await Api.PostAsync<CaseClientUserDto>(

@@ -1,6 +1,7 @@
 using LawyerAssistant.Application.Abstractions;
 using LawyerAssistant.Application.Common;
 using LawyerAssistant.Contracts.Cases;
+using LawyerAssistant.Contracts.Common;
 using LawyerAssistant.Domain.Cases;
 using LawyerAssistant.Domain.Common;
 using Microsoft.EntityFrameworkCore;
@@ -14,8 +15,8 @@ public class AddCaseLawyerHandler(IAppDbContext db, ICurrentUser user, IUserDire
         if (!user.IsStaff())
             throw new ForbiddenException("Only lawyers can invite other lawyers.");
 
-        if (string.IsNullOrWhiteSpace(req.Email))
-            throw new BadRequestException("Email is required.");
+        if (!EmailValidation.IsValid(req.Email))
+            throw new BadRequestException("Enter a valid lawyer email address.");
 
         var theCase = await CaseAccess.GetAccessibleAsync(db, user, caseId, ct);
         CaseAccess.EnsureOwnerOrAdmin(theCase, user);

@@ -11,6 +11,8 @@ public class AddNoteValidator : AbstractValidator<AddNoteRequest>
     public AddNoteValidator()
     {
         RuleFor(x => x.Text).NotEmpty().MaximumLength(8000);
+        RuleFor(x => x.ScheduledForUtc).Must(d => d is null || d.Value.Kind == DateTimeKind.Utc)
+            .WithMessage("Scheduled date must be UTC.");
     }
 }
 
@@ -28,7 +30,8 @@ public class AddCaseNoteHandler(IAppDbContext db, ICurrentUser user, IUserDirect
         {
             CaseId = caseId,
             Text = req.Text.Trim(),
-            IsSharedWithClient = req.ShareWithClient
+            IsSharedWithClient = req.ShareWithClient,
+            ScheduledForUtc = req.ScheduledForUtc
         };
         db.CaseNotes.Add(note);
         await db.SaveChangesAsync(ct);
@@ -37,6 +40,6 @@ public class AddCaseNoteHandler(IAppDbContext db, ICurrentUser user, IUserDirect
             user.UserId is { } uid ? new[] { uid } : Array.Empty<Guid>(), ct);
         var authorName = note.CreatedBy is { } a && people.TryGetValue(a, out var p) ? p.FullName : "-";
 
-        return new CaseNoteDto(note.Id, note.Text, note.CreatedAtUtc, note.CreatedBy, authorName, note.IsSharedWithClient);
+        return new CaseNoteDto(note.Id, note.Text, note.CreatedAtUtc, note.CreatedBy, authorName, note.IsSharedWithClient, note.ScheduledForUtc);
     }
 }
