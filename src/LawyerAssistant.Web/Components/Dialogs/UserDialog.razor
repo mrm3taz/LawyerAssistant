@@ -43,6 +43,11 @@
             return;
         }
 
+        if (!EmailValidation.IsValid(_email))
+        {
+            _error = L["Validation.Email"];
+            return;
+        }
         _busy = true;
         _error = null;
         var result = await Api.PostAsync("api/auth/register", new RegisterUserRequest(_email.Trim(), _password, _name.Trim(), _role));

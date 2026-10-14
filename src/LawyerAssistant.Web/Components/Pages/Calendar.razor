@@ -1,0 +1,216 @@
+@page "/calendar"
+@inject ApiClient Api
+@inject Localizer L
+@inject ISnackbar Snackbar
+@inject TokenAuthStateProvider Auth
+
+<PageTitle>@L["Nav.Calendar"] - @L["App.Title"]</PageTitle>
+
+<div class="d-flex align-center justify-space-between mb-4 flex-wrap">
+    <MudText Typo="Typo.h4" Class="page-title">@L["Nav.Calendar"]</MudText>
+    <div class="d-flex align-center">
+        <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" OnClick="PreviousMonthAsync" />
+        <MudText Typo="Typo.h6" Class="mx-3">@_month.ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo(L.IsRtl ? "ar-JO" : "en-US"))</MudText>
+        <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" OnClick="NextMonthAsync" />
+    </div>
+</div>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+}
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Secondary" Class="mb-3" />
+}
+<MudGrid Spacing="3">
+    <MudItem xs="12" lg="8">
+        <MudPaper Elevation="1" Class="pa-3">
+            <div class="calendar-grid calendar-weekdays">
+                @foreach (var day in Weekdays)
+                {
+                    <div>@day</div>
+                }
+            </div>
+            <div class="calendar-grid calendar-days">
+                @foreach (var date in MonthCells)
+                {
+                    var dayItems = ItemsOn(date).ToList();
+                    <button type="button" class="calendar-day @(date.Month != _month.Month ? "outside" : "") @(date.Date == _selectedDate.Date ? "selected" : "")"
+                            @onclick="() => SelectDay(date)">
+                        <span class="calendar-number">@date.Day</span>
+                        @foreach (var item in dayItems.Take(2))
+                        {
+                            <span class="calendar-entry" title="@item.Title">@item.CaseNumber: @item.Title</span>
+                        }
+                        @if (dayItems.Count > 2)
+                        {
+                            <span class="calendar-more">+@(dayItems.Count - 2)</span>
+                        }
+                    </button>
+                }
+            </div>
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" lg="4">
+        <MudPaper Class="pa-4 mb-4" Elevation="1">
+            <MudText Typo="Typo.h6" Class="mb-3">@_selectedDate.ToString("yyyy-MM-dd")</MudText>
+            @if (ItemsOn(_selectedDate).Count == 0)
+            {
+                <MudText Class="mud-text-secondary">@L["Schedule.NoEvents"]</MudText>
+            }
+            @foreach (var item in ItemsOn(_selectedDate))
+            {
+                <MudPaper Outlined="true" Class="pa-2 mb-2">
+                    <MudText Typo="Typo.subtitle2">@item.Title</MudText>
+                    <MudLink Href="@($"/cases/{item.CaseId}")">@item.CaseNumber — @item.CaseTitle</MudLink>
+                    <MudText Typo="Typo.caption" Class="d-block mud-text-secondary">@L["Schedule.Kind"]: @item.Kind</MudText>
+                    @if (item.EndsAtUtc is not null)
+                    {
+                        <MudText Typo="Typo.caption" Class="d-block">@item.StartsAtUtc.ToString("HH:mm") - @item.EndsAtUtc.Value.ToString("HH:mm") UTC</MudText>
+                    }
+                    @if (item.IsCompleted)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Success">@L["Schedule.Completed"]</MudChip>
+                    }
+                    @if (IsStaff && item.Kind == "Deadline")
+                    {
+                        <MudButton Size="Size.Small" OnClick="() => ToggleCompleteAsync(item)">
+                            @(item.IsCompleted ? L["Schedule.Reopen"] : L["Schedule.MarkDone"])
+                        </MudButton>
+                    }
+                    @if (IsStaff && item.Kind != "Note")
+                    {
+                        <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Delete" Color="Color.Error"
+                                       OnClick="() => DeleteItemAsync(item)" />
+                    }
+                </MudPaper>
+            }
+        </MudPaper>
+        @if (IsStaff)
+        {
+            <MudPaper Class="pa-4" Elevation="1">
+                <MudText Typo="Typo.h6" Class="mb-3">@L["Schedule.New"]</MudText>
+                <MudSelect T="Guid" @bind-Value="_caseId" Label="@L["Case.Title"]" Variant="Variant.Outlined" Class="mb-3">
+                    @foreach (var c in _cases)
+                    {
+                        <MudSelectItem T="Guid" Value="@c.Id">@c.CaseNumber — @c.Title</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect T="string" @bind-Value="_kind" Label="@L["Schedule.Kind"]" Variant="Variant.Outlined" Class="mb-3">
+                    <MudSelectItem Value="@("Deadline")">@L["Dashboard.Deadline"]</MudSelectItem>
+                    <MudSelectItem Value="@("Hearing")">@L["Schedule.Hearing"]</MudSelectItem>
+                    <MudSelectItem Value="@("Meeting")">@L["Schedule.Meeting"]</MudSelectItem>
+                    <MudSelectItem Value="@("Consultation")">@L["Schedule.Consultation"]</MudSelectItem>
+                    <MudSelectItem Value="@("Other")">@L["Schedule.Other"]</MudSelectItem>
+                </MudSelect>
+                <MudTextField @bind-Value="_title" Label="@L["Schedule.Title"]" Variant="Variant.Outlined" Class="mb-3" />
+                <MudDatePicker @bind-Date="_date" Label="@L["Schedule.Date"]" DateFormat="yyyy-MM-dd" Variant="Variant.Outlined" Class="mb-3" />
+                @if (_kind != "Deadline")
+                {
+                    <MudTimePicker @bind-Time="_startTime" Label="@StartTimeLabel" Variant="Variant.Outlined" Class="mb-3" />
+                    <MudTimePicker @bind-Time="_endTime" Label="@EndTimeLabel" Variant="Variant.Outlined" Class="mb-3" />
+                    <MudTextField @bind-Value="_description" Label="@L["Case.Description"]" Variant="Variant.Outlined" Class="mb-3" />
+                }
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_saving" OnClick="CreateAsync">@L["Common.Save"]</MudButton>
+            </MudPaper>
+        }
+    </MudItem>
+</MudGrid>
+
+@code {
+    private string StartTimeLabel => $"{L["Schedule.StartTime"]} (UTC)";
+    private string EndTimeLabel => $"{L["Schedule.EndTime"]} (UTC)";
+
+    [SupplyParameterFromQuery(Name = "case")] public Guid? SelectedCase { get; set; }
+
+    private DateTime _month = new(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
+    private DateTime _selectedDate = DateTime.UtcNow.Date;
+    private List<ScheduleItemDto> _items = new();
+    private List<CaseListItemDto> _cases = new();
+    private Guid _caseId;
+    private string _kind = "Deadline";
+    private string _title = "";
+    private string _description = "";
+    private DateTime? _date = DateTime.UtcNow.Date;
+    private TimeSpan? _startTime = new(9, 0, 0);
+    private TimeSpan? _endTime = new(10, 0, 0);
+    private string? _error;
+    private bool _loading, _saving;
+    private bool IsStaff => Auth.IsAdmin || Auth.IsInRole("Lawyer");
+
+    private string[] Weekdays => L.IsRtl
+        ? ["الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+        : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    private IEnumerable<DateTime> MonthCells
+    {
+        get
+        {
+            var first = _month.AddDays(-(((int)_month.DayOfWeek + 6) % 7));
+            return Enumerable.Range(0, 42).Select(i => first.AddDays(i));
+        }
+    }
+    private List<ScheduleItemDto> ItemsOn(DateTime day) =>
+        _items.Where(i => i.StartsAtUtc.Date == day.Date).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var cases = await Api.GetAsync<List<CaseListItemDto>>("api/cases");
+        if (cases.Ok) _cases = cases.Value ?? new();
+        _caseId = SelectedCase ?? _cases.FirstOrDefault()?.Id ?? Guid.Empty;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        var from = DateTime.SpecifyKind(MonthCells.First(), DateTimeKind.Utc);
+        var to = DateTime.SpecifyKind(MonthCells.Last().AddDays(1), DateTimeKind.Utc);
+        var result = await Api.GetAsync<List<ScheduleItemDto>>(
+            $"api/scheduling?from={Uri.EscapeDataString(from.ToString("O"))}&to={Uri.EscapeDataString(to.ToString("O"))}");
+        if (result.Ok) _items = result.Value ?? new();
+        else _error = result.Error ?? L["Common.Error"];
+        _loading = false;
+    }
+    private async Task PreviousMonthAsync() { _month = _month.AddMonths(-1); await LoadAsync(); }
+    private async Task NextMonthAsync() { _month = _month.AddMonths(1); await LoadAsync(); }
+    private void SelectDay(DateTime day) { _selectedDate = day; _date = day; }
+
+    private async Task CreateAsync()
+    {
+        if (_caseId == Guid.Empty || string.IsNullOrWhiteSpace(_title) || _date is null)
+        {
+            Snackbar.Add(L["Validation.Required"], Severity.Warning);
+            return;
+        }
+        _saving = true;
+        var due = DateTime.SpecifyKind(_date.Value.Date.AddHours(12), DateTimeKind.Utc);
+        ApiResult result;
+        if (_kind == "Deadline")
+            result = await Api.PostAsync("api/scheduling/deadlines", new CreateDeadlineRequest(_caseId, _title.Trim(), due));
+        else
+        {
+            var start = DateTime.SpecifyKind(_date.Value.Date.Add(_startTime ?? TimeSpan.Zero), DateTimeKind.Utc);
+            var end = DateTime.SpecifyKind(_date.Value.Date.Add(_endTime ?? TimeSpan.Zero), DateTimeKind.Utc);
+            result = await Api.PostAsync("api/scheduling/events", new CreateCalendarEventRequest(_caseId, _title.Trim(), start, end, _kind, _description));
+        }
+        _saving = false;
+        if (!result.Ok) { Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error); return; }
+        _title = ""; _description = "";
+        Snackbar.Add(L["Common.Saved"], Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task ToggleCompleteAsync(ScheduleItemDto item)
+    {
+        var result = await Api.PutAsync($"api/scheduling/deadlines/{item.Id}/complete", new CompleteDeadlineRequest(!item.IsCompleted));
+        if (result.Ok) await LoadAsync();
+        else Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+    }
+    private async Task DeleteItemAsync(ScheduleItemDto item)
+    {
+        var result = await Api.DeleteAsync($"api/scheduling/{item.Kind}/{item.Id}");
+        if (result.Ok) await LoadAsync();
+        else Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+    }
+}

@@ -1,6 +1,7 @@
 using System.Text;
 using LawyerAssistant.Api.Endpoints;
 using LawyerAssistant.Api.Middleware;
+using LawyerAssistant.Api.Office;
 using LawyerAssistant.Application;
 using LawyerAssistant.Domain.Common;
 using LawyerAssistant.Infrastructure;
@@ -14,6 +15,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Host.UseSerilog((ctx, lc) => lc.ReadFrom.Configuration(ctx.Configuration).WriteTo.Console());
 builder.Services.AddOpenApi();
+builder.Services.AddHttpClient<OfficeService>();
+builder.Services.AddSingleton<OfficeLocks>();
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -69,6 +72,8 @@ app.MapClients();
 app.MapCases();
 app.MapDocuments();
 app.MapDashboard();
+app.MapScheduling();
+app.MapOffice();
 
 // Dev: apply migrations automatically. Always: make sure roles + first admin exist.
 await app.Services.InitializeDatabaseAsync(migrate: app.Environment.IsDevelopment());

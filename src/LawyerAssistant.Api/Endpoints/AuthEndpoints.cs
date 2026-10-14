@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using LawyerAssistant.Contracts.Auth;
+using LawyerAssistant.Contracts.Common;
 using LawyerAssistant.Domain.Common;
 using LawyerAssistant.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -20,8 +21,8 @@ public static class AuthEndpoints
 
     private static async Task<IResult> Login(LoginRequest req, UserManager<AppUser> users, IJwtTokenService tokens)
     {
-        if (string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrEmpty(req.Password))
-            return Results.BadRequest(new { error = "Email and password are required." });
+        if (!EmailValidation.IsValid(req.Email) || string.IsNullOrEmpty(req.Password))
+            return Results.BadRequest(new { error = "Enter a valid email address (name@example.com) and password." });
 
         var user = await users.FindByEmailAsync(req.Email);
         if (user is null || !user.IsActive)
@@ -45,11 +46,14 @@ public static class AuthEndpoints
         return Results.Ok(new LoginResponse(token, expires, user.Email!, user.FullName, roles.ToList()));
     }
 
-    /// <summary>Anyone can create an account. It has NO role, so it can access nothing until an admin approves it.</summary>
+    /// <summary>Public signup creates a Client role only; staff roles remain admin-controlled.</summary>
     private static async Task<IResult> SignUp(SignUpRequest req, UserManager<AppUser> users)
     {
         if (string.IsNullOrWhiteSpace(req.FullName) || string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrEmpty(req.Password))
             return Results.BadRequest(new { error = "Name, email and password are required." });
+
+        if (!EmailValidation.IsValid(req.Email))
+            return Results.BadRequest(new { error = "Enter a valid email address (name@example.com)." });
 
         var email = req.Email.Trim();
         var user = new AppUser
@@ -68,6 +72,13 @@ public static class AuthEndpoints
             return Results.ValidationProblem(errors);
         }
 
+        // Never allow self-registration as Admin or Lawyer.
+        var assigned = await users.AddToRoleAsync(user, Roles.Client);
+        if (!assigned.Succeeded)
+        {
+            await users.DeleteAsync(user);
+            return Results.Problem("Account could not be assigned the Client role.");
+        }
         return Results.Created($"/api/auth/users/{user.Id}", new { user.Id });
     }
 
@@ -82,6 +93,10 @@ public static class AuthEndpoints
     /// <summary>Admin creates an account directly, with a role.</summary>
     private static async Task<IResult> Register(RegisterUserRequest req, UserManager<AppUser> users)
     {
+        if (!EmailValidation.IsValid(req.Email))
+            return Results.BadRequest(new { error = "Enter a valid email address (name@example.com)." });
+        if (string.IsNullOrWhiteSpace(req.FullName))
+            return Results.BadRequest(new { error = "Full name is required." });
         if (!Roles.All.Contains(req.Role))
             return Results.BadRequest(new { error = $"Role must be one of: {string.Join(", ", Roles.All)}." });
 
