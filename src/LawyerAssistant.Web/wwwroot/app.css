@@ -73,3 +73,45 @@ h1:focus { outline: none; }
 .calendar-entry { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: var(--mud-palette-primary-hover); border-radius: 3px; font-size: .68rem; padding: 2px 3px; margin-top: 3px; }
 .calendar-more { font-size: .7rem; }
 @media(max-width:650px) { .calendar-day { min-height: 66px; padding: 2px; } .calendar-entry { font-size: .55rem; } }
+
+/* Shared formal stationery based on the provided receipt's top layout.
+   Header, form fields and brand colors are real data, not a background picture. */
+.billing-print-area { display:flex; justify-content:center; overflow-x:auto; }
+.billing-sheet {
+  width:210mm; min-height:297mm; flex-shrink:0; background:#fff; color:#56351c;
+  padding:17mm 17mm 16mm; box-shadow:0 8px 24px rgba(0,0,0,.12);
+  font-family:'Cairo',Arial,sans-serif; box-sizing:border-box; position:relative;
+  border-inline-end:3.5mm solid #633818;
+}
+.bill-letterhead {
+  display:grid; grid-template-columns:1fr 32% 1fr;
+  align-items:start; gap:10px; min-height:63mm; direction:ltr;
+}
+.bill-office { font-size:10pt; line-height:1.9; white-space:pre-wrap; overflow-wrap:anywhere; padding-top:15mm; }
+.bill-office-title { font-size:11pt; font-weight:800; }
+.bill-logo-area {display:flex;align-items:flex-start;justify-content:center;padding-top:0;}
+.bill-logo {max-width:49mm;max-height:48mm;object-fit:contain;}
+.bill-scales {color:#dba900;font-size:70pt;line-height:1.15;font-family:serif;}
+.bill-lawyer {font-size:10pt;line-height:1.65;overflow-wrap:anywhere;padding-top:12mm;}
+.bill-lawyer-role {font-weight:800;font-size:17pt;}
+.bill-lawyer-name {font-weight:800;font-size:18pt;line-height:1.45;}
+.bill-national {font-weight:700;}
+.bill-meta {display:flex;justify-content:space-between;gap:10px;padding:4mm 0;border-bottom:1px solid #e8dac6;font-size:11pt;}
+.bill-document-title {text-align:center;font-size:19pt;font-weight:800;padding:8mm 0;color:#633818;}
+.bill-case-bar {display:flex;justify-content:space-between;gap:14px;background:#fbf4e9;padding:4mm 5mm;font-size:11pt;flex-wrap:wrap;}
+.bill-fields {margin-top:6mm;display:grid;gap:5mm;}
+.bill-field {display:grid;grid-template-columns:34% 1fr;gap:4mm;align-items:stretch;break-inside:avoid;font-size:11pt;min-height:10mm;}
+.bill-field-label {font-weight:750;padding-top:2mm;}
+.bill-field-value {background:#fcf8f0;padding:2mm 3mm;white-space:pre-wrap;overflow-wrap:anywhere;min-height:10mm;}
+.bill-signatures {display:flex;justify-content:space-between;gap:15mm;margin-top:17mm;font-weight:700;font-size:10pt;}
+.bill-signatures div {display:flex;flex-direction:column;gap:10mm;}
+.bill-footer {text-align:center;margin-top:20mm;font-size:8pt;color:#8b705b;}
+@page { size:A4 portrait; margin:0; }
+@media print {
+  html,body {width:210mm !important;background:#fff !important;}
+  body * {visibility:hidden !important;}
+  .billing-print-area, .billing-print-area * {visibility:visible !important;}
+  .billing-print-area {position:absolute;inset:0;width:210mm;display:block;overflow:visible !important;}
+  .billing-sheet {box-shadow:none;width:210mm;min-height:297mm;break-after:page;}
+  .billing-screen-controls,#blazor-error-ui {display:none !important;}
+}

@@ -1,0 +1,80 @@
+@page "/billing/letterhead"
+@attribute [Authorize(Roles = "Admin,Lawyer")]
+@inject ApiClient Api
+@inject Localizer L
+@inject ISnackbar Snackbar
+
+<PageTitle>@L["Billing.Letterhead"] - @L["App.Title"]</PageTitle>
+<MudText Typo="Typo.h4" Class="page-title mb-2">@L["Billing.Letterhead"]</MudText>
+<MudText Typo="Typo.body2" Class="mb-4">@L["Billing.ProfileHelp"]</MudText>
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+@if (_loading) { <MudProgressLinear Indeterminate="true" /> }
+else
+{
+    <MudPaper Class="pa-5" Elevation="1">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="6"><MudTextField Label="@L["Billing.OfficeAr"]" @bind-Value="_profile.OfficeNameAr" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="6"><MudTextField Label="@L["Billing.OfficeEn"]" @bind-Value="_profile.OfficeNameEn" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="6"><MudTextField Label="@L["Billing.LawyerAr"]" @bind-Value="_profile.LawyerNameAr" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="6"><MudTextField Label="@L["Billing.LawyerEn"]" @bind-Value="_profile.LawyerNameEn" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="6"><MudTextField Label="@L["Client.NationalId"]" @bind-Value="_profile.NationalId" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="6"><MudTextField Label="@L["Client.Phone"]" @bind-Value="_profile.Phone" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="6"><MudTextField Label="@L["Billing.AddressAr"]" @bind-Value="_profile.AddressAr" Variant="Variant.Outlined" Lines="2" /></MudItem>
+            <MudItem xs="12" md="6"><MudTextField Label="@L["Billing.AddressEn"]" @bind-Value="_profile.AddressEn" Variant="Variant.Outlined" Lines="2" /></MudItem>
+            <MudItem xs="12"><MudTextField Label="@L["Auth.Email"]" InputType="InputType.Email" @bind-Value="_profile.Email" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12">
+                <MudText Typo="Typo.subtitle2">@L["Billing.Logo"]</MudText>
+                <InputFile OnChange="UploadLogoAsync" accept="image/png,image/jpeg" />
+                @if (!string.IsNullOrWhiteSpace(_profile.LogoDataUrl))
+                {
+                    <div class="d-flex align-center gap-3 mt-3">
+                        <img src="@_profile.LogoDataUrl" alt="Office logo" style="max-width:120px;max-height:100px;object-fit:contain" />
+                        <MudButton OnClick="@(() => _profile.LogoDataUrl = null)" Variant="Variant.Outlined">@L["Billing.RemoveLogo"]</MudButton>
+                    </div>
+                }
+            </MudItem>
+        </MudGrid>
+        <div class="d-flex justify-end gap-3 mt-4">
+            <MudButton Href="/billing" Variant="Variant.Outlined">@L["Common.Back"]</MudButton>
+            <MudButton Disabled="_busy" OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled">@L["Common.Save"]</MudButton>
+        </div>
+    </MudPaper>
+}
+@code {
+    private BillingProfileDto _profile = new();
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Api.GetAsync<BillingProfileDto>("api/billing/profile");
+        if (result.Ok) _profile = result.Value ?? new();
+        else _error = result.Error;
+        _loading = false;
+    }
+    private async Task UploadLogoAsync(InputFileChangeEventArgs e)
+    {
+        _error = null;
+        if (e.File.Size > 200_000)
+        { _error = L["Billing.LogoLimit"]; return; }
+        var kind = e.File.ContentType;
+        if (kind != "image/png" && kind != "image/jpeg")
+        { _error = L["Billing.LogoLimit"]; return; }
+        try
+        {
+            await using var stream = e.File.OpenReadStream(200_000);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            _profile.LogoDataUrl = "data:" + kind + ";base64," + Convert.ToBase64String(memory.ToArray());
+        }
+        catch (Exception) { _error = L["Billing.LogoLimit"]; }
+    }
+    private async Task SaveAsync()
+    {
+        _busy = true; _error = null;
+        var result = await Api.PutAsync("api/billing/profile", _profile);
+        if (result.Ok) Snackbar.Add(L["Common.Saved"], Severity.Success);
+        else _error = result.Error;
+        _busy = false;
+    }
+}

@@ -21,11 +21,7 @@ else
     <MudAlert Severity="Severity.Info" Class="mb-2">@L["Office.VersionHelp"]</MudAlert>
     @if (_tunnelEditor)
     {
-        <MudAlert Severity="Severity.Info" Class="mb-3">
-            VS Code Dev Tunnels can prevent the editor from opening inside a page.
-            Use the button below to open Collabora in a separate browser tab.
-            If the editor connects successfully, saves will use the existing case document.
-        </MudAlert>
+        
         @* Submit the WOPI token using POST, not as a URL query parameter.
            A native form also preserves the user's click gesture and avoids popup blockers. *@
         <form method="post" action="@_session.EditorUrl" target="_blank" rel="noopener noreferrer">

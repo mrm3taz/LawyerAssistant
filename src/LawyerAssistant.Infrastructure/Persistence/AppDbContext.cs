@@ -7,6 +7,7 @@ using LawyerAssistant.Domain.Clients;
 using LawyerAssistant.Domain.Common;
 using LawyerAssistant.Domain.Documents;
 using LawyerAssistant.Domain.Scheduling;
+using LawyerAssistant.Domain.Tenants;
 using LawyerAssistant.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -28,6 +29,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Deadline> Deadlines => Set<Deadline>();
     public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<BillingForm> BillingForms => Set<BillingForm>();
+    public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<BillingProfile> BillingProfiles => Set<BillingProfile>();
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();

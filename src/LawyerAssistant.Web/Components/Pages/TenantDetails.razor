@@ -1,0 +1,107 @@
+@page "/tenants/{Id:guid}"
+@attribute [Authorize(Roles = "Admin,Lawyer")]
+@inject ApiClient Api
+@inject Localizer L
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<PageTitle>@(_tenant?.FullName ?? L["Tenant.Title"])</PageTitle>
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+@if (_loading) { <MudProgressLinear Indeterminate="true" /> }
+else if (_tenant is not null)
+{
+    <div class="d-flex flex-wrap align-center gap-2 mb-4">
+        <MudButton Href="/tenants" Variant="Variant.Outlined">@L["Common.Back"]</MudButton>
+        <MudText Typo="Typo.h4">@_tenant.FullName</MudText>
+        <MudSpacer />
+        <MudButton Href="@($"/tenants/{Id}/edit")" StartIcon="@Icons.Material.Filled.Edit" Variant="Variant.Outlined">@L["Common.Edit"]</MudButton>
+        <MudButton Href="@($"/tenants/{Id}/billing/new")" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Receipt">@L["Tenant.NewBill"]</MudButton>
+        <MudButton Href="@($"/tenants/{Id}/lease/new")" StartIcon="@Icons.Material.Filled.Add" Color="Color.Primary" Variant="Variant.Filled">@L["Tenant.NewLease"]</MudButton>
+    </div>
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="5">
+            <MudPaper Class="pa-4 mb-4">
+                <MudText Typo="Typo.h6" Class="mb-3">@L["Tenant.Details"]</MudText>
+                <MudText>@L["Client.Email"]: @_tenant.Email</MudText>
+                <MudText>@L["Client.Phone"]: @_tenant.Phone</MudText>
+                <MudText>@L["Client.NationalId"]: @_tenant.NationalId</MudText>
+                <MudText>@L["Tenant.Address"]: @_tenant.Address</MudText>
+            </MudPaper>
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">@L["Tenant.MyRentals"]</MudText>
+                <MudText Color="Color.Secondary">@(_tenant.PortalLinked ? L["Tenant.Linked"] : L["Tenant.NotLinked"])</MudText>
+                @if (!_tenant.PortalLinked)
+                {
+                    <MudButton OnClick="InviteAsync" Disabled="_busy" Color="Color.Primary" Variant="Variant.Outlined" Class="mt-3">@L["Tenant.Invite"]</MudButton>
+                    @if (_invitation is not null)
+                    {
+                        <MudAlert Severity="Severity.Warning" Class="my-2">@L["Tenant.InviteHelp"]</MudAlert>
+                        <MudTextField T="string" Value="@_invitation.Code" ReadOnly="true" Label="@L["Tenant.Code"]" Variant="Variant.Outlined" />
+                        <MudText Typo="Typo.caption">@_invitation.ExpiresAtUtc.ToString("yyyy-MM-dd HH:mm") UTC</MudText>
+                    }
+                }
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="7">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-3">@L["Tenant.Documents"]</MudText>
+                <MudTable Items="_forms" Dense="true" Hover="true">
+                    <HeaderContent>
+                        <MudTh>@L["Billing.Number"]</MudTh><MudTh>@L["Tenant.Lessor"]</MudTh>
+                        <MudTh>@L["Billing.Status"]</MudTh><MudTh>@L["Common.Actions"]</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd><MudLink Href="@($"/billing/{context.Id}")">@context.Number</MudLink></MudTd>
+                        <MudTd>@context.ClientName</MudTd>
+                        <MudTd>@(context.Published ? (context.TenantId.HasValue ? L["Tenant.Published"] : L["Billing.Published"]) : L["Billing.Draft"])</MudTd>
+                        <MudTd>
+                            <MudButton Size="Size.Small" Href="@($"/billing/{context.Id}")" Variant="Variant.Text">@L["Billing.View"]</MudButton>
+                            @if (context.CanDelete)
+                            {
+                                <MudIconButton Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Filled.Delete" OnClick="@(() => DeleteFormAsync(context))" />
+                            }
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent><MudText Class="pa-3">@L["Tenant.NoForms"]</MudText></NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private TenantDto? _tenant;
+    private TenantInvitationResponse? _invitation;
+    private List<BillingFormDto> _forms = new();
+    private bool _loading = true, _busy;
+    private string? _error;
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null; _invitation = null;
+        var t = await Api.GetAsync<TenantDto>($"api/tenants/{Id}");
+        if (t.Ok) _tenant = t.Value; else _error = t.Error;
+        if (_tenant is not null)
+        {
+            var b = await Api.GetAsync<List<BillingFormDto>>($"api/billing?tenantId={Id}");
+            if (b.Ok) _forms = b.Value ?? new(); else _error = b.Error;
+        }
+        _loading = false;
+    }
+    private async Task InviteAsync()
+    {
+        _busy = true;
+        var r = await Api.PostAsync<TenantInvitationResponse>($"api/tenants/{Id}/invitation", null);
+        if (r.Ok) _invitation = r.Value; else Snackbar.Add(r.Error ?? L["Common.Error"], Severity.Error);
+        _busy = false;
+    }
+    private async Task DeleteFormAsync(BillingFormDto f)
+    {
+        var yes = await Dialogs.ShowMessageBoxAsync(L["Common.ConfirmDelete"], L["Billing.DeleteConfirm"],
+            yesText: L["Common.Delete"], cancelText: L["Common.Cancel"]);
+        if (yes != true) return;
+        var r = await Api.DeleteAsync($"api/billing/{f.Id}");
+        if (r.Ok) { Snackbar.Add(L["Common.Deleted"], Severity.Success); await LoadAsync(); }
+        else Snackbar.Add(r.Error ?? L["Common.Error"], Severity.Error);
+    }
+}

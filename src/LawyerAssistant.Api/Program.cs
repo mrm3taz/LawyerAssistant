@@ -74,6 +74,8 @@ app.MapDocuments();
 app.MapDashboard();
 app.MapScheduling();
 app.MapOffice();
+app.MapBilling();
+app.MapTenants();
 
 // Dev: apply migrations automatically. Always: make sure roles + first admin exist.
 await app.Services.InitializeDatabaseAsync(migrate: app.Environment.IsDevelopment());

@@ -1,0 +1,64 @@
+@page "/my-rentals"
+@attribute [Authorize(Roles = "Client")]
+@inject ApiClient Api
+@inject Localizer L
+@inject ISnackbar Snackbar
+
+<PageTitle>@L["Tenant.MyRentals"]</PageTitle>
+<MudText Typo="Typo.h4" Class="mb-3">@L["Tenant.MyRentals"]</MudText>
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+<MudPaper Class="pa-4 mb-4">
+    <MudText Typo="Typo.subtitle1">@L["Tenant.Claim"]</MudText>
+    <MudText Typo="Typo.body2" Class="mb-3">@L["Tenant.ClaimHelp"]</MudText>
+    <div class="d-flex flex-wrap align-center gap-3">
+        <MudTextField T="string" @bind-Value="_code" Label="@L["Tenant.Code"]" Variant="Variant.Outlined" Style="min-width:280px;max-width:520px" />
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="_busy" OnClick="ClaimAsync">@L["Tenant.Claim"]</MudButton>
+    </div>
+</MudPaper>
+@if (_loading) { <MudProgressLinear Indeterminate="true" /> }
+else
+{
+    @foreach (var tenant in _tenants)
+    {
+        <MudPaper Class="pa-4 mb-4" @key="tenant.Id">
+            <MudText Typo="Typo.h6">@tenant.FullName</MudText>
+            <MudText Typo="Typo.subtitle2" Class="my-3">@L["Tenant.Documents"]</MudText>
+            <MudTable Items="_forms.Where(f => f.TenantId == tenant.Id)" Dense="true">
+                <HeaderContent><MudTh>@L["Billing.Number"]</MudTh><MudTh>@L["Tenant.Lessor"]</MudTh><MudTh>@L["Billing.Date"]</MudTh></HeaderContent>
+                <RowTemplate>
+                    <MudTd><MudLink Href="@($"/billing/{context.Id}")">@context.Number</MudLink></MudTd>
+                    <MudTd>@context.ClientName</MudTd><MudTd>@context.CreatedAtUtc.ToString("yyyy-MM-dd")</MudTd>
+                </RowTemplate>
+                <NoRecordsContent><MudText Class="pa-2">@L["Tenant.NoForms"]</MudText></NoRecordsContent>
+            </MudTable>
+        </MudPaper>
+    }
+}
+@code {
+    private List<TenantDto> _tenants = new();
+    private List<BillingFormDto> _forms = new();
+    private string _code = "";
+    private string? _error;
+    private bool _busy, _loading = true;
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        var t = await Api.GetAsync<List<TenantDto>>("api/tenant-portal");
+        var b = await Api.GetAsync<List<BillingFormDto>>("api/billing");
+        if (t.Ok) _tenants = t.Value ?? new(); else _error = t.Error;
+        if (b.Ok) _forms = b.Value?.Where(f => f.TenantId.HasValue && f.Published).ToList() ?? new();
+        else _error = b.Error;
+        _loading = false;
+    }
+    private async Task ClaimAsync()
+    {
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_code)) return;
+        _busy = true;
+        var r = await Api.PostAsync("api/tenant-portal/claim", new TenantClaimRequest(_code));
+        if (r.Ok) { _code = ""; Snackbar.Add(L["Common.Saved"], Severity.Success); await LoadAsync(); }
+        else _error = r.Error;
+        _busy = false;
+    }
+}

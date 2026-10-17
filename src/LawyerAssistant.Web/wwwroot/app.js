@@ -34,7 +34,13 @@ window.laOpenOfficeEditor = function (frameId, editorUrl, accessToken, tokenExpi
         input.value = String(value);
         form.appendChild(input);
     }
+    // The POST navigation to the Collabora iframe is asynchronous. Keep the
+    // form attached until the frame has navigated: removing it immediately
+    // can cancel the submission in Chromium-based browsers.
     document.body.appendChild(form);
     frame.addEventListener('load', () => form.remove(), { once: true });
     form.submit();
 };
+
+// Prints the standalone A4 stationery sheet; surrounding Blazor navigation is hidden by print CSS.
+window.laPrintBilling = function () { window.print(); };
