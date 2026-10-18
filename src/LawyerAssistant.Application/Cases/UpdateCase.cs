@@ -14,6 +14,8 @@ public class UpdateCaseValidator : AbstractValidator<UpdateCaseRequest>
     {
         RuleFor(x => x.Title).NotEmpty().MaximumLength(300);
         RuleFor(x => x.Description).MaximumLength(4000);
+        RuleFor(x => x.JudicialJurisdiction).MaximumLength(150);
+        RuleFor(x => x.CourtRegister).MaximumLength(150);
         RuleFor(x => x.Status)
             .Must(s => Enum.TryParse<CaseStatus>(s, ignoreCase: true, out _))
             .WithMessage("Invalid case status.");
@@ -43,6 +45,8 @@ public class UpdateCaseHandler(IAppDbContext db, ICurrentUser user)
 
         entity.Title = req.Title.Trim();
         entity.Description = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim();
+        entity.JudicialJurisdiction = string.IsNullOrWhiteSpace(req.JudicialJurisdiction) ? null : req.JudicialJurisdiction.Trim();
+        entity.CourtRegister = string.IsNullOrWhiteSpace(req.CourtRegister) ? null : req.CourtRegister.Trim();
         entity.Status = Enum.Parse<CaseStatus>(req.Status, ignoreCase: true);
 
         if (!string.IsNullOrWhiteSpace(req.CourtCode))

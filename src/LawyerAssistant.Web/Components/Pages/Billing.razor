@@ -20,7 +20,13 @@
 </div>
 @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
 <MudPaper Class="pa-3" Elevation="1">
-    <MudTable Items="_forms" Loading="_loading" Hover="true" Dense="true">
+    <MudTable Items="_forms" Loading="_loading" Hover="true" Dense="true" Filter="MatchesSearch">
+        <ToolBarContent>
+            <MudTextField T="string" @bind-Value="_search" Immediate="true"
+                Placeholder="@L["Billing.Search"]" Adornment="Adornment.Start"
+                AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined"
+                Margin="Margin.Dense" Class="mx-2" />
+        </ToolBarContent>
         <HeaderContent>
             <MudTh>@L["Billing.Number"]</MudTh>
             <MudTh>@L["Billing.Type"]</MudTh>
@@ -43,7 +49,7 @@
                 }
                 @if (context.CanDelete)
                 {
-                    <MudIconButton Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Filled.Delete" OnClick="@(() => DeleteAsync(context))" />
+                    <MudIconButton Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Filled.Delete" OnClick="@(() => DeleteAsync(context))" Disabled="_deleting" Title="@L["Common.Delete"]" />
                 }
             </MudTd>
         </RowTemplate>
@@ -55,6 +61,13 @@
     private List<BillingFormDto> _forms = new();
     private bool _loading = true;
     private string? _error;
+    private string _search = "";
+    private bool _deleting;
+    private bool MatchesSearch(BillingFormDto f) =>
+        string.IsNullOrWhiteSpace(_search) ||
+        new[] { f.Number, f.CaseNumber, f.ClientName, f.TenantName,
+                L.IsRtl ? BillingTemplates.Find(f.TemplateKey)?.Ar : BillingTemplates.Find(f.TemplateKey)?.En }
+            .Any(value => value?.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase) == true);
     private bool IsStaff => Auth.IsAdmin || Auth.IsInRole("Lawyer");
     protected override async Task OnInitializedAsync()
     {
@@ -68,14 +81,22 @@
         var yes = await Dialogs.ShowMessageBoxAsync(L["Common.ConfirmDelete"], L["Billing.DeleteConfirm"],
             yesText: L["Common.Delete"], cancelText: L["Common.Cancel"]);
         if (yes != true) return;
-        var r = await Api.DeleteAsync($"api/billing/{form.Id}");
-        if (!r.Ok) Snackbar.Add(r.Error ?? L["Common.Error"], Severity.Error);
-        else
+        _deleting = true;
+        try
         {
-            Snackbar.Add(L["Common.Deleted"], Severity.Success);
-            var next = await Api.GetAsync<List<BillingFormDto>>("api/billing");
-            if (next.Ok) _forms = next.Value ?? new();
+            var r = await Api.DeleteAsync($"api/billing/{form.Id}");
+            if (!r.Ok)
+                Snackbar.Add(r.Error ?? L["Common.Error"], Severity.Error);
+            else
+            {
+                // Update immediately and refresh the list from the server as well.
+                _forms.RemoveAll(f => f.Id == form.Id);
+                Snackbar.Add(L["Common.Deleted"], Severity.Success);
+                var next = await Api.GetAsync<List<BillingFormDto>>("api/billing");
+                if (next.Ok) _forms = next.Value ?? new();
+            }
         }
+        finally { _deleting = false; }
     }
     private string TypeName(string type)
     {

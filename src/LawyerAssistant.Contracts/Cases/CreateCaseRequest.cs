@@ -12,4 +12,6 @@ public record CreateCaseRequest(
     string Governorate,
     string CourtCode,
     string? Description = null,
-    Guid? LawyerId = null);
+    Guid? LawyerId = null,
+    string? JudicialJurisdiction = null,
+    string? CourtRegister = null);

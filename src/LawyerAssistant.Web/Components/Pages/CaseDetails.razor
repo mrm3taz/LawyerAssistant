@@ -72,6 +72,18 @@ else if (_case is not null)
                 <MudItem xs="12" sm="12" md="8">
                     <InfoItem Label="@L["Case.Court"]" Value="@CourtText.Court(_case.CourtCode, _case.Court, L.IsRtl)" />
                 </MudItem>
+                @if (!string.IsNullOrWhiteSpace(_case.JudicialJurisdiction))
+                {
+                    <MudItem xs="12" sm="6">
+                        <InfoItem Label="@L["Case.JudicialJurisdiction"]" Value="@_case.JudicialJurisdiction" />
+                    </MudItem>
+                }
+                @if (!string.IsNullOrWhiteSpace(_case.CourtRegister))
+                {
+                    <MudItem xs="12" sm="6">
+                        <InfoItem Label="@L["Case.CourtRegister"]" Value="@_case.CourtRegister" />
+                    </MudItem>
+                }
                 <MudItem xs="12">
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["Case.Description"]</MudText>
                     <MudText Class="note-text">@(string.IsNullOrWhiteSpace(_case.Description) ? "-" : _case.Description)</MudText>

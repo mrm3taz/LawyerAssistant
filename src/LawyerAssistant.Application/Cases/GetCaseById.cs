@@ -17,6 +17,7 @@ public class GetCaseByIdHandler(IAppDbContext db, ICurrentUser user, IUserDirect
             .Select(x => new
             {
                 x.Id, x.CaseNumber, x.Title, x.Court, x.CourtType, x.Governorate, x.CourtCode,
+                x.JudicialJurisdiction, x.CourtRegister,
                 x.Description, x.Status,
                 x.ClientId, ClientName = x.Client.FullName, x.ResponsibleLawyerId,
                 // Client accounts only see notes that were shared with them.
@@ -60,6 +61,7 @@ public class GetCaseByIdHandler(IAppDbContext db, ICurrentUser user, IUserDirect
             c.Notes.Select(n => new CaseNoteDto(
                 n.Id, n.Text, n.CreatedAtUtc, n.CreatedBy, NameOf(n.CreatedBy), n.IsSharedWithClient, n.ScheduledForUtc)).ToList(),
             clientUsers,
-            lawyerUsers);
+            lawyerUsers,
+            c.JudicialJurisdiction, c.CourtRegister);
     }
 }

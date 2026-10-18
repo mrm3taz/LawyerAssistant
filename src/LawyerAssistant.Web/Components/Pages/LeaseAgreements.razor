@@ -1,73 +1,14 @@
 @page "/leases"
 @attribute [Authorize(Roles = "Admin,Lawyer")]
-@inject ApiClient Api
+@inject NavigationManager Nav
 @inject Localizer L
-@inject IDialogService Dialogs
-@inject ISnackbar Snackbar
 
 <PageTitle>@L["Tenant.Leases"]</PageTitle>
-<div class="d-flex flex-wrap align-center gap-3 mb-4">
-    <div>
-        <MudText Typo="Typo.h4">@L["Tenant.Leases"]</MudText>
-        <MudText Typo="Typo.body2" Color="Color.Secondary">@L["Tenant.Intro"]</MudText>
-    </div>
-    <MudSpacer />
-    <MudButton Href="/tenants" Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add">@L["Tenant.NewLease"]</MudButton>
-</div>
-@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
-<MudPaper Class="pa-3">
-    <MudTable Items="_forms" Dense="true" Hover="true" Loading="_loading" Filter="Filter">
-        <ToolBarContent><MudTextField T="string" @bind-Value="_search" Immediate="true" Placeholder="@L["Client.SearchHint"]" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" /></ToolBarContent>
-        <HeaderContent>
-            <MudTh>@L["Billing.Number"]</MudTh><MudTh>@L["Tenant.Name"]</MudTh><MudTh>@L["Tenant.Lessor"]</MudTh>
-            <MudTh>@L["Billing.Date"]</MudTh><MudTh>@L["Billing.Status"]</MudTh><MudTh>@L["Common.Actions"]</MudTh>
-        </HeaderContent>
-        <RowTemplate>
-            <MudTd><MudLink Href="@($"/billing/{context.Id}")">@context.Number</MudLink></MudTd>
-            <MudTd><MudLink Href="@($"/tenants/{context.TenantId}")">@context.TenantName</MudLink></MudTd>
-            <MudTd>@context.ClientName</MudTd>
-            <MudTd>@context.CreatedAtUtc.ToString("yyyy-MM-dd")</MudTd>
-            <MudTd>@(context.Published ? (context.TenantId.HasValue ? L["Tenant.Published"] : L["Billing.Published"]) : L["Billing.Draft"])</MudTd>
-            <MudTd>
-                <MudButton Href="@($"/billing/{context.Id}")" Variant="Variant.Text" Size="Size.Small">@L["Billing.View"]</MudButton>
-                @if (!context.Published)
-                {
-                    <MudButton Href="@($"/billing/{context.Id}/edit")" Variant="Variant.Text" Size="Size.Small">@L["Common.Edit"]</MudButton>
-                }
-                @if (context.CanDelete)
-                {
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteAsync(context))" />
-                }
-            </MudTd>
-        </RowTemplate>
-        <NoRecordsContent><MudText Class="pa-3">@L["Tenant.NoForms"]</MudText></NoRecordsContent>
-    </MudTable>
-</MudPaper>
+<MudText Typo="Typo.h5" Class="mb-2">@L["Tenant.Leases"]</MudText>
+<MudAlert Severity="Severity.Info" Class="mb-3">@L["Tenant.SelectForLease"]</MudAlert>
+<MudButton Href="/tenants" Color="Color.Primary" Variant="Variant.Filled">
+    @L["Tenant.Title"]
+</MudButton>
 @code {
-    private List<BillingFormDto> _forms = new();
-    private string _search = "";
-    private bool _loading = true;
-    private string? _error;
-    protected override async Task OnInitializedAsync() => await LoadAsync();
-    private async Task LoadAsync()
-    {
-        _loading = true; _error = null;
-        var r = await Api.GetAsync<List<BillingFormDto>>("api/billing");
-        if (r.Ok) _forms = r.Value?.Where(f => f.TenantId.HasValue && f.TemplateKey == "LeaseAgreement").ToList() ?? new();
-        else _error = r.Error;
-        _loading = false;
-    }
-    private bool Filter(BillingFormDto f) => string.IsNullOrWhiteSpace(_search) ||
-        f.Number.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
-        f.TenantName.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
-        f.ClientName.Contains(_search, StringComparison.OrdinalIgnoreCase);
-    private async Task DeleteAsync(BillingFormDto form)
-    {
-        var yes = await Dialogs.ShowMessageBoxAsync(L["Common.ConfirmDelete"], L["Billing.DeleteConfirm"],
-            yesText: L["Common.Delete"], cancelText: L["Common.Cancel"]);
-        if (yes != true) return;
-        var r = await Api.DeleteAsync($"api/billing/{form.Id}");
-        if (r.Ok) { Snackbar.Add(L["Common.Deleted"], Severity.Success); await LoadAsync(); }
-        else Snackbar.Add(r.Error ?? L["Common.Error"], Severity.Error);
-    }
+    protected override void OnInitialized() => Nav.NavigateTo("/tenants", replace: true);
 }

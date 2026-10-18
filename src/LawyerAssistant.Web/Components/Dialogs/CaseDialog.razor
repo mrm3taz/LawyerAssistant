@@ -41,7 +41,24 @@
                 </MudSelect>
             }
 
-            @* ---- Court: type, then governorate, then the court itself ---- *@
+            @* ---- Court: search the existing catalog, or browse by type/governorate ---- *@
+            <MudTextField T="string" @bind-Value="_courtSearch" Immediate="true"
+                          Label="@L["Case.SearchCourt"]" Variant="Variant.Outlined"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Class="mb-2" />
+            @if (!string.IsNullOrWhiteSpace(_courtSearch))
+            {
+                <MudSelect T="string" Value="Model.CourtCode" ValueChanged="OnSearchCourtSelected"
+                           Label="@L["Case.CourtMatches"]" Variant="Variant.Outlined" Class="mb-3">
+                    @foreach (var court in MatchingCourts)
+                    {
+                        <MudSelectItem Value="@court.Code">@(L.IsRtl ? court.Ar : court.En)</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            <MudText Typo="Typo.caption" Class="d-block mb-3">
+                @L["Case.DirectoryNotice"]
+                <MudLink Href="https://www.jc.jo/AR/List/%D8%AF%D9%84%D9%8A%D9%84_%D8%A7%D9%84%D9%85%D8%AD%D8%A7%D9%83%D9%85" Target="_blank">@L["Case.OfficialDirectory"]</MudLink>
+            </MudText>
             @if (IsEdit && !string.IsNullOrWhiteSpace(Model.LegacyCourt) && string.IsNullOrEmpty(Model.CourtCode))
             {
                 <MudAlert Severity="Severity.Normal" Variant="Variant.Outlined" Class="mb-3">
@@ -75,6 +92,13 @@
                 }
             </MudSelect>
             <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-3">@L["Case.CourtHint"]</MudText>
+            <MudTextField @bind-Value="Model.JudicialJurisdiction" Label="@L["Case.JudicialJurisdiction"]"
+                          Variant="Variant.Outlined" Class="mb-3" />
+            <MudTextField @bind-Value="Model.CourtRegister" Label="@L["Case.CourtRegister"]"
+                          Variant="Variant.Outlined" Class="mb-3" />
+            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-3">@L["Case.SearchFieldsHelp"]
+                <MudLink Href="https://services.moj.gov.jo/PublicSearchServices/CaseSearch" Target="_blank">@L["Case.MojSearch"]</MudLink>
+            </MudText>
 
             @if (IsEdit)
             {
@@ -116,6 +140,20 @@
     private string? _error;
     private List<ClientDto> _clients = new();
     private List<UserDto> _lawyers = new();
+    private string _courtSearch = "";
+    private IEnumerable<CourtInfo> MatchingCourts => CourtCatalog.Courts.Where(c =>
+        c.Ar.Contains(_courtSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+        c.En.Contains(_courtSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+        c.Code.Contains(_courtSearch.Trim(), StringComparison.OrdinalIgnoreCase))
+        .Take(30);
+    private void OnSearchCourtSelected(string courtCode)
+    {
+        var court = CourtCatalog.FindCourt(courtCode);
+        if (court is null) return;
+        Model.CourtType = court.TypeCode;
+        Model.Governorate = court.GovernorateCode;
+        Model.CourtCode = court.Code;
+    }
 
     // The governorate list depends on the court type, and the court list on both.
     private IEnumerable<GovernorateInfo> GovernorateOptions =>

@@ -172,14 +172,19 @@ public static class BillingEndpoints
 
     private static async Task<IResult> DeleteAsync(Guid id, AppDbContext db, ICurrentUser user, CancellationToken ct)
     {
-        var form = await AuthorizedAsync(id, db, user, true, ct);
-        if (!user.IsAdmin && form.LawyerUserId != user.UserId)
-            return Results.Forbid();
-        // Soft deletion leaves a recoverable historical record, but immediately
-        // removes the document from staff and client portal queries.
+        // Deliberately do not use VisibleForms here: case access can change after
+        // a bill is issued, but its creator must still be able to archive their bill.
+        // Never allow a different lawyer to delete another lawyer's financial record.
+        if (user.UserId is not { } userId) return Results.Unauthorized();
+        var isAdmin = user.IsAdmin;
+        var form = await db.BillingForms.FirstOrDefaultAsync(f => f.Id == id &&
+            (isAdmin || f.LawyerUserId == userId), ct);
+        if (form is null) return Results.NotFound();
+
+        // Soft-delete; global EF query filters remove it from all list and portal views.
         form.IsDeleted = true;
         form.UpdatedAtUtc = DateTime.UtcNow;
-        form.UpdatedBy = user.UserId;
+        form.UpdatedBy = userId;
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
     }

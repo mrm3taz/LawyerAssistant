@@ -19,8 +19,11 @@ else
             @if (_tenantId == Guid.Empty)
             {
             <MudItem xs="12" md="6">
+                <MudTextField T="string" @bind-Value="_caseSearch" Immediate="true"
+                    Label="@L["Billing.SearchCase"]" Disabled="_editing" Variant="Variant.Outlined"
+                    Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Class="mb-2" />
                 <MudSelect T="Guid" @bind-Value="_caseId" Label="@L["Billing.Case"]" Variant="Variant.Outlined" Disabled="_editing" Required="true">
-                    @foreach (var c in _cases)
+                    @foreach (var c in FilteredCases)
                     {
                         <MudSelectItem Value="@c.Id">@c.CaseNumber — @c.ClientName</MudSelectItem>
                     }
@@ -39,7 +42,10 @@ else
                             <MudSelectItem Value="@c.Id">@c.FullName</MudSelectItem>
                         }
                     </MudSelect>
-                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="FillParties">@L["Tenant.Lessor"] / @L["Tenant.Name"]</MudButton>
+                    @if (_templateKey == "LeaseAgreement")
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="FillParties">@L["Tenant.Lessor"] / @L["Tenant.Name"]</MudButton>
+                    }
                 </MudItem>
             }
             <MudItem xs="12" md="6">
@@ -83,6 +89,12 @@ else
     private List<ClientDto> _lessors = new();
     private bool _editing => Id != Guid.Empty;
     private List<CaseListItemDto> _cases = new();
+    private string _caseSearch = "";
+    private IEnumerable<CaseListItemDto> FilteredCases => _cases.Where(c =>
+        c.Id == _caseId || string.IsNullOrWhiteSpace(_caseSearch) ||
+        c.CaseNumber.Contains(_caseSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+        c.Title.Contains(_caseSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+        c.ClientName.Contains(_caseSearch.Trim(), StringComparison.OrdinalIgnoreCase));
     private Guid _caseId;
     private string _templateKey = "CashReceipt";
     private Dictionary<string,string> _fields = new();
@@ -96,7 +108,7 @@ else
         _tenantId = TenantId;
         if (!_editing)
         {
-            _caseId = Guid.Empty; _lessorId = Guid.Empty;
+            _caseId = Guid.Empty; _lessorId = Guid.Empty; _caseSearch = "";
             _fields = new(); _templateKey = _tenantId != Guid.Empty && Nav.Uri.Contains("/lease/new", StringComparison.OrdinalIgnoreCase)
                 ? "LeaseAgreement" : "CashReceipt";
         }
@@ -125,7 +137,6 @@ else
     {
         var t = await Api.GetAsync<TenantDto>($"api/tenants/{_tenantId}");
         if (t.Ok) _tenant = t.Value; else _error = t.Error;
-        _templateKey = "LeaseAgreement";
     }
     private void FillParties()
     {
@@ -149,7 +160,7 @@ else
         if ((_tenantId == Guid.Empty && _caseId == Guid.Empty) ||
             (_tenantId != Guid.Empty && _lessorId == Guid.Empty) || Template is null)
         { _error = L["Billing.SelectCase"]; return; }
-        if (_tenantId != Guid.Empty) FillParties();
+        if (_tenantId != Guid.Empty && _templateKey == "LeaseAgreement") FillParties();
         _busy = true;
         var req = new BillingSaveRequest(_tenantId == Guid.Empty ? _caseId : Guid.Empty,
             _templateKey, new(_fields), _tenantId == Guid.Empty ? null : _tenantId,

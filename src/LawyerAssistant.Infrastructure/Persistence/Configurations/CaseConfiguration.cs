@@ -15,6 +15,8 @@ public class CaseConfiguration : IEntityTypeConfiguration<Case>
         b.Property(x => x.CourtType).HasMaxLength(40);
         b.Property(x => x.Governorate).HasMaxLength(40);
         b.Property(x => x.CourtCode).HasMaxLength(60);
+        b.Property(x => x.JudicialJurisdiction).HasMaxLength(150);
+        b.Property(x => x.CourtRegister).HasMaxLength(150);
         b.Property(x => x.Description).HasMaxLength(4000);
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
 

@@ -29,4 +29,6 @@ public record CaseDetailsDto(
     string ResponsibleLawyerName,
     List<CaseNoteDto> Notes,
     List<CaseClientUserDto> ClientUsers,
-    List<CaseLawyerUserDto> LawyerUsers);
+    List<CaseLawyerUserDto> LawyerUsers,
+    string? JudicialJurisdiction = null,
+    string? CourtRegister = null);

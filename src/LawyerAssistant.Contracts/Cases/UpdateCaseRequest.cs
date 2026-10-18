@@ -8,7 +8,9 @@ public record UpdateCaseRequest(
     string? CourtType = null,
     string? Governorate = null,
     string? CourtCode = null,
-    Guid? LawyerId = null);
+    Guid? LawyerId = null,
+    string? JudicialJurisdiction = null,
+    string? CourtRegister = null);
 
 public record AddNoteRequest(string Text, bool ShareWithClient = false, DateTime? ScheduledForUtc = null);
 

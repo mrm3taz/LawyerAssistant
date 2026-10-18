@@ -19,6 +19,12 @@ public class Case : AuditableEntity
     public string? Governorate { get; set; }
     public string? CourtCode { get; set; }
 
+    /// <summary>Judicial jurisdiction (الاختصاص القضائي), for Ministry of Justice case search.</summary>
+    public string? JudicialJurisdiction { get; set; }
+
+    /// <summary>Ministry of Justice register designation (السجل) as entered by the lawyer.</summary>
+    public string? CourtRegister { get; set; }
+
     public string? Description { get; set; }
     public CaseStatus Status { get; set; } = CaseStatus.Open;
 

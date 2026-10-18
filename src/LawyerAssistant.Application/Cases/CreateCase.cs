@@ -22,6 +22,8 @@ public class CreateCaseValidator : AbstractValidator<CreateCaseRequest>
         RuleFor(x => x.Title).NotEmpty().MaximumLength(300);
         RuleFor(x => x.ClientId).NotEmpty();
         RuleFor(x => x.Description).MaximumLength(4000);
+        RuleFor(x => x.JudicialJurisdiction).MaximumLength(150);
+        RuleFor(x => x.CourtRegister).MaximumLength(150);
         RuleFor(x => x)
             .Must(r => CourtCatalog.IsValid(r.CourtType, r.Governorate, r.CourtCode))
             .WithMessage("Please choose a valid court type, governorate and court.");
@@ -68,6 +70,8 @@ public class CreateCaseHandler(IAppDbContext db, ICurrentUser user)
             CourtCode = court.Code,
             Court = court.Ar,
             Description = req.Description?.Trim(),
+            JudicialJurisdiction = req.JudicialJurisdiction?.Trim(),
+            CourtRegister = req.CourtRegister?.Trim(),
             ClientId = req.ClientId,
             ResponsibleLawyerId = lawyerId,
             Status = CaseStatus.Open

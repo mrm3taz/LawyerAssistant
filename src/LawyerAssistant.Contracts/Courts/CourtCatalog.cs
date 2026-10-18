@@ -38,11 +38,9 @@ public static class Gov
 }
 
 /// <summary>
-/// Jordanian regular courts, based on the "Jordan Regular Courts: Types and Locations" guide
-/// (Judicial Council and Ministry of Justice sources, 12 Oct 2026).
-/// The guide lists locations by court type and region, not by governorate. The governorate of each
-/// location was assigned here. Court names and premises can change, so confirm a venue with the
-/// Ministry of Justice directory before relying on it.
+/// Locally maintained working directory of Jordanian court names. Not a live Ministry of Justice feed.
+/// A court name can change, and the directory may not include every specialized court.
+/// Consult the Judicial Council directory before using these choices for official filings.
 /// </summary>
 public static class CourtCatalog
 {

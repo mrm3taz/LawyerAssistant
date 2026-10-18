@@ -6,7 +6,6 @@
     <AuthorizeView Roles="Admin,Lawyer">
         <MudNavLink Href="/clients" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.People">@L["Nav.Clients"]</MudNavLink>
         <MudNavLink Href="/tenants" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Home">@L["Tenant.Title"]</MudNavLink>
-        <MudNavLink Href="/leases" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Description">@L["Tenant.Leases"]</MudNavLink>
     </AuthorizeView>
 
     <AuthorizeView Roles="Client">

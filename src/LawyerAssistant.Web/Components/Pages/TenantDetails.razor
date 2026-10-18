@@ -44,8 +44,13 @@ else if (_tenant is not null)
         </MudItem>
         <MudItem xs="12" md="7">
             <MudPaper Class="pa-4">
-                <MudText Typo="Typo.h6" Class="mb-3">@L["Tenant.Documents"]</MudText>
-                <MudTable Items="_forms" Dense="true" Hover="true">
+                <div class="d-flex align-center flex-wrap gap-2 mb-3">
+                    <MudText Typo="Typo.h6">@L["Tenant.Leases"]</MudText>
+                    <MudSpacer />
+                    <MudButton Size="Size.Small" Href="@($"/tenants/{Id}/lease/new")"
+                               Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">@L["Tenant.NewLease"]</MudButton>
+                </div>
+                <MudTable Items="LeaseForms" Dense="true" Hover="true">
                     <HeaderContent>
                         <MudTh>@L["Billing.Number"]</MudTh><MudTh>@L["Tenant.Lessor"]</MudTh>
                         <MudTh>@L["Billing.Status"]</MudTh><MudTh>@L["Common.Actions"]</MudTh>
@@ -64,6 +69,30 @@ else if (_tenant is not null)
                     </RowTemplate>
                     <NoRecordsContent><MudText Class="pa-3">@L["Tenant.NoForms"]</MudText></NoRecordsContent>
                 </MudTable>
+                <MudDivider Class="my-4" />
+                <div class="d-flex align-center flex-wrap gap-2 mb-3">
+                    <MudText Typo="Typo.h6">@L["Tenant.OtherBills"]</MudText>
+                    <MudSpacer />
+                    <MudButton Href="@($"/tenants/{Id}/billing/new")" Size="Size.Small" Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Add">@L["Tenant.NewBill"]</MudButton>
+                </div>
+                <MudTable Items="OtherForms" Dense="true" Hover="true">
+                    <HeaderContent><MudTh>@L["Billing.Number"]</MudTh><MudTh>@L["Billing.Type"]</MudTh><MudTh>@L["Tenant.Lessor"]</MudTh><MudTh>@L["Common.Actions"]</MudTh></HeaderContent>
+                    <RowTemplate>
+                        <MudTd><MudLink Href="@($"/billing/{context.Id}")">@context.Number</MudLink></MudTd>
+                        <MudTd>@(L.IsRtl ? BillingTemplates.Find(context.TemplateKey)?.Ar : BillingTemplates.Find(context.TemplateKey)?.En)</MudTd>
+                        <MudTd>@context.ClientName</MudTd>
+                        <MudTd>
+                            <MudButton Href="@($"/billing/{context.Id}")" Size="Size.Small" Variant="Variant.Text">@L["Billing.View"]</MudButton>
+                            @if (context.CanDelete)
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                               OnClick="@(() => DeleteFormAsync(context))" Disabled="_busy" />
+                            }
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent><MudText Class="pa-3">@L["Tenant.NoOtherBills"]</MudText></NoRecordsContent>
+                </MudTable>
             </MudPaper>
         </MudItem>
     </MudGrid>
@@ -73,6 +102,8 @@ else if (_tenant is not null)
     private TenantDto? _tenant;
     private TenantInvitationResponse? _invitation;
     private List<BillingFormDto> _forms = new();
+    private IEnumerable<BillingFormDto> LeaseForms => _forms.Where(f => f.TemplateKey == "LeaseAgreement");
+    private IEnumerable<BillingFormDto> OtherForms => _forms.Where(f => f.TemplateKey != "LeaseAgreement");
     private bool _loading = true, _busy;
     private string? _error;
     protected override async Task OnParametersSetAsync() => await LoadAsync();
@@ -100,8 +131,17 @@ else if (_tenant is not null)
         var yes = await Dialogs.ShowMessageBoxAsync(L["Common.ConfirmDelete"], L["Billing.DeleteConfirm"],
             yesText: L["Common.Delete"], cancelText: L["Common.Cancel"]);
         if (yes != true) return;
-        var r = await Api.DeleteAsync($"api/billing/{f.Id}");
-        if (r.Ok) { Snackbar.Add(L["Common.Deleted"], Severity.Success); await LoadAsync(); }
-        else Snackbar.Add(r.Error ?? L["Common.Error"], Severity.Error);
+        _busy = true;
+        try
+        {
+            var r = await Api.DeleteAsync($"api/billing/{f.Id}");
+            if (r.Ok)
+            {
+                _forms.RemoveAll(x => x.Id == f.Id);
+                Snackbar.Add(L["Common.Deleted"], Severity.Success);
+            }
+            else Snackbar.Add(r.Error ?? L["Common.Error"], Severity.Error);
+        }
+        finally { _busy = false; }
     }
 }

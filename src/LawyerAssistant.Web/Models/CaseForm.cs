@@ -29,6 +29,8 @@ public class CaseForm
     public string CourtType { get; set; } = "";
     public string Governorate { get; set; } = "";
     public string CourtCode { get; set; } = "";
+    public string JudicialJurisdiction { get; set; } = "";
+    public string CourtRegister { get; set; } = "";
 
     /// <summary>Court text from before the catalog existed. Shown for information only.</summary>
     public string? LegacyCourt { get; set; }
@@ -47,11 +49,13 @@ public class CaseForm
         DigitsOnly.IsMatch(NumberPart.Trim()) && YearOnly.IsMatch(YearPart.Trim());
 
     public CreateCaseRequest ToCreateRequest() =>
-        new(BuildCaseNumber(), Title.Trim(), ClientId, CourtType, Governorate, CourtCode, Description, LawyerOrNull);
+        new(BuildCaseNumber(), Title.Trim(), ClientId, CourtType, Governorate, CourtCode, Description, LawyerOrNull,
+            NullIfEmpty(JudicialJurisdiction), NullIfEmpty(CourtRegister));
 
     public UpdateCaseRequest ToUpdateRequest() =>
         new(Title.Trim(), Description, Status,
-            NullIfEmpty(CourtType), NullIfEmpty(Governorate), NullIfEmpty(CourtCode), LawyerOrNull);
+            NullIfEmpty(CourtType), NullIfEmpty(Governorate), NullIfEmpty(CourtCode), LawyerOrNull,
+            NullIfEmpty(JudicialJurisdiction), NullIfEmpty(CourtRegister));
 
     private static string? NullIfEmpty(string value) => string.IsNullOrEmpty(value) ? null : value;
 
@@ -64,6 +68,8 @@ public class CaseForm
         CourtType = d.CourtType ?? "",
         Governorate = d.Governorate ?? "",
         CourtCode = d.CourtCode ?? "",
+        JudicialJurisdiction = d.JudicialJurisdiction ?? "",
+        CourtRegister = d.CourtRegister ?? "",
         LegacyCourt = d.Court,
         Description = d.Description,
         Status = d.Status,
