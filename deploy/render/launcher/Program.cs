@@ -55,7 +55,19 @@ try
 
     static Process StartService(string path, string urls)
     {
-        var info = new ProcessStartInfo("dotnet", path) { UseShellExecute = false };
+        // A published ASP.NET Core app must start with its own content root.
+        // Starting both apps from /app causes static assets and appsettings to
+        // resolve against the wrong directory, leaving the Blazor site blank.
+        var appDir = Path.GetDirectoryName(path)
+            ?? throw new InvalidOperationException($"Invalid application path: {path}");
+        if (!File.Exists(path))
+            throw new FileNotFoundException("Published application not found.", path);
+        var info = new ProcessStartInfo("dotnet", path)
+        {
+            UseShellExecute = false,
+            WorkingDirectory = appDir
+        };
+        Console.WriteLine($"Launching {Path.GetFileName(path)} with content root {appDir}.");
         info.Environment["ASPNETCORE_ENVIRONMENT"] = "Staging";
         info.Environment["DOTNET_ENVIRONMENT"] = "Staging";
         info.Environment["ASPNETCORE_URLS"] = urls;
