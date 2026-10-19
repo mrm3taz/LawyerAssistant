@@ -1,7 +1,7 @@
 {
   "format": 1,
   "restore": {
-    "C:\\LawyerAssistant\\src\\LawyerAssistant.web\\LawyerAssistant.Web.csproj": {}
+    "C:\\LawyerAssistant\\src\\LawyerAssistant.Web\\LawyerAssistant.Web.csproj": {}
   },
   "projects": {
     "C:\\LawyerAssistant\\src\\LawyerAssistant.Contracts\\LawyerAssistant.Contracts.csproj": {
@@ -346,14 +346,14 @@
         }
       }
     },
-    "C:\\LawyerAssistant\\src\\LawyerAssistant.web\\LawyerAssistant.Web.csproj": {
+    "C:\\LawyerAssistant\\src\\LawyerAssistant.Web\\LawyerAssistant.Web.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\LawyerAssistant\\src\\LawyerAssistant.web\\LawyerAssistant.Web.csproj",
+        "projectUniqueName": "C:\\LawyerAssistant\\src\\LawyerAssistant.Web\\LawyerAssistant.Web.csproj",
         "projectName": "LawyerAssistant.Web",
-        "projectPath": "C:\\LawyerAssistant\\src\\LawyerAssistant.web\\LawyerAssistant.Web.csproj",
+        "projectPath": "C:\\LawyerAssistant\\src\\LawyerAssistant.Web\\LawyerAssistant.Web.csproj",
         "packagesPath": "C:\\Users\\Motaz De'bas\\.nuget\\packages\\",
-        "outputPath": "C:\\LawyerAssistant\\src\\LawyerAssistant.web\\obj\\",
+        "outputPath": "C:\\LawyerAssistant\\src\\LawyerAssistant.Web\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"

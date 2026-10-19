@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "PCvUJdMv1EQ=",
+  "dgSpecHash": "3FM/UNAmZmI=",
   "success": true,
-  "projectFilePath": "C:\\LawyerAssistant\\src\\LawyerAssistant.web\\LawyerAssistant.Web.csproj",
+  "projectFilePath": "C:\\LawyerAssistant\\src\\LawyerAssistant.Web\\LawyerAssistant.Web.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\Motaz De'bas\\.nuget\\packages\\microsoft.aspnetcore.app.internal.assets\\10.0.12\\microsoft.aspnetcore.app.internal.assets.10.0.12.nupkg.sha512",
     "C:\\Users\\Motaz De'bas\\.nuget\\packages\\mudblazor\\9.11.0\\mudblazor.9.11.0.nupkg.sha512"

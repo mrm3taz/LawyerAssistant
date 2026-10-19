@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("LawyerAssistant.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+5dad637408e34ae10d947549f4c352758525f95a")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+47b1ebdf25d15e72bd3028af5984c229542b3654")]
 [assembly: System.Reflection.AssemblyProductAttribute("LawyerAssistant.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("LawyerAssistant.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

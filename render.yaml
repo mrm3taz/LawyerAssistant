@@ -1,0 +1,48 @@
+# LawyerAssistant disposable staging DEMO - use fictional data only.
+# Do not expose actual legal records or use this as a production configuration.
+services:
+  - type: web
+    name: lawyerassistant-demo
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    autoDeployTrigger: off
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Staging
+      - key: DOTNET_ENVIRONMENT
+        value: Staging
+      - key: PORT
+        value: "10000"
+      - key: Api__BaseUrl
+        value: http://127.0.0.1:5114
+      - key: Jwt__Issuer
+        value: LawyerAssistant
+      - key: Jwt__Audience
+        value: LawyerAssistantClients
+      - key: Jwt__ExpiryMinutes
+        value: "60"
+      - key: Jwt__Key
+        generateValue: true
+      - key: Seed__AdminEmail
+        sync: false
+      - key: Seed__AdminPassword
+        sync: false
+      - key: Storage__RootPath
+        value: /tmp/lawyerassistant-demo-uploads
+      # Private Render Postgres connection URL. Converted by the launcher via Npgsql.
+      - key: RENDER_DATABASE_URL
+        fromDatabase:
+          name: lawyerassistant-demo-db
+          property: connectionString
+
+databases:
+  - name: lawyerassistant-demo-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "17"
+    databaseName: lawyerassistant_demo
+    user: lawyerassistant_demo
+    ipAllowList: []
