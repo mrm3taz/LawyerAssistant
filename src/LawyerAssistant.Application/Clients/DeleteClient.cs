@@ -8,10 +8,7 @@ public class DeleteClientHandler(IAppDbContext db, ICurrentUser user)
 {
     public async Task HandleAsync(Guid id, CancellationToken ct)
     {
-        if (!user.IsAdmin)
-            throw new ForbiddenException("Only an admin can delete a client.");
-
-        var client = await db.Clients.FirstOrDefaultAsync(c => c.Id == id, ct)
+        var client = await db.Clients.FirstOrDefaultAsync(c => c.Id == id && (user.IsAdmin || c.OwnerLawyerUserId == user.UserId), ct)
             ?? throw new NotFoundException("Client not found.");
 
         if (await db.Cases.AnyAsync(c => c.ClientId == id, ct))

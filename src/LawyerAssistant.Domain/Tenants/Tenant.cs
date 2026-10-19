@@ -6,6 +6,13 @@ namespace LawyerAssistant.Domain.Tenants;
 public sealed class Tenant : AuditableEntity
 {
     public Guid LawyerUserId { get; set; }
+    // Optional recurring charge, per issued bill (JOD). No automatic bill unless enabled.
+    public decimal? RecurringAmountJod { get; set; }
+    public int BillingEveryMonths { get; set; } = 1;
+    public DateOnly? NextBillingDate { get; set; }
+    public bool AutoBillingEnabled { get; set; }
+    // Must be obtained explicitly before payment SMS; off by default.
+    public bool SmsOptIn { get; set; }
     public string FullName { get; set; } = "";
     public string? Email { get; set; }
     public string? Phone { get; set; }

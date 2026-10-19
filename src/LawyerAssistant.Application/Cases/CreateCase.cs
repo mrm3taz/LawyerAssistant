@@ -47,7 +47,8 @@ public class CreateCaseHandler(IAppDbContext db, ICurrentUser user)
 
         var court = CourtCatalog.FindCourt(req.CourtCode)!;
 
-        if (!await db.Clients.AnyAsync(c => c.Id == req.ClientId, ct))
+        if (!await db.Clients.AnyAsync(c => c.Id == req.ClientId &&
+            (user.IsAdmin || c.OwnerLawyerUserId == user.UserId), ct))
             throw new NotFoundException("Client not found.");
 
         // The same number can exist in different courts, but not twice in the same court.

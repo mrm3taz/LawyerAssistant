@@ -17,6 +17,7 @@ builder.Host.UseSerilog((ctx, lc) => lc.ReadFrom.Configuration(ctx.Configuration
 builder.Services.AddOpenApi();
 builder.Services.AddHttpClient<OfficeService>();
 builder.Services.AddSingleton<OfficeLocks>();
+builder.Services.AddHostedService<RecurringBillingWorker>();
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);

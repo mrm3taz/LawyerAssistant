@@ -14,6 +14,7 @@ public class ClientConfiguration : IEntityTypeConfiguration<Client>
         b.Property(x => x.NationalId).HasMaxLength(50);
         b.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
 
+        b.HasIndex(x => x.OwnerLawyerUserId);
         b.HasIndex(x => x.FullName);
         b.HasIndex(x => x.NationalId);
     }

@@ -11,7 +11,7 @@ public class GetClientByIdHandler(IAppDbContext db, ICurrentUser user)
     public async Task<ClientDetailsDto> HandleAsync(Guid id, CancellationToken ct)
     {
         var c = await db.Clients.AsNoTracking()
-            .Where(x => x.Id == id)
+            .Where(x => x.Id == id && (user.IsAdmin || x.OwnerLawyerUserId == user.UserId))
             .Select(x => new { x.Id, x.FullName, x.Email, x.Phone, x.NationalId, x.Type })
             .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException("Client not found.");

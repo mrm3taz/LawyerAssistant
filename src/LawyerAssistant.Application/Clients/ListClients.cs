@@ -10,6 +10,7 @@ public class ListClientsHandler(IAppDbContext db, ICurrentUser user)
     public async Task<List<ClientDto>> HandleAsync(CancellationToken ct)
     {
         var clients = await db.Clients.AsNoTracking()
+            .Where(c => user.IsAdmin || c.OwnerLawyerUserId == user.UserId)
             .OrderBy(c => c.FullName)
             .Select(c => new { c.Id, c.FullName, c.Email, c.Phone, c.NationalId, c.Type })
             .ToListAsync(ct);

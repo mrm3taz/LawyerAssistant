@@ -6,6 +6,7 @@ using LawyerAssistant.Contracts.Common;
 using LawyerAssistant.Contracts.Tenants;
 using LawyerAssistant.Domain.Common;
 using LawyerAssistant.Domain.Tenants;
+using LawyerAssistant.Api.Endpoints;
 using LawyerAssistant.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -38,15 +39,40 @@ public static class TenantEndpoints
     private static TenantDto ToDto(Tenant t) => new()
     {
         Id = t.Id, FullName = t.FullName, Email = t.Email, Phone = t.Phone,
-        NationalId = t.NationalId, Address = t.Address, PortalLinked = t.PortalUserId.HasValue
+        NationalId = t.NationalId, Address = t.Address, PortalLinked = t.PortalUserId.HasValue,
+        RecurringAmountJod = t.RecurringAmountJod, BillingEveryMonths = t.BillingEveryMonths,
+        NextBillingDate = t.NextBillingDate, AutoBillingEnabled = t.AutoBillingEnabled, SmsOptIn = t.SmsOptIn
     };
 
-    private static async Task<IResult> ListAsync(AppDbContext db, ICurrentUser user, CancellationToken ct) =>
-        Results.Ok((await Manageable(db, user).AsNoTracking().OrderBy(t => t.FullName)
-            .Take(500).ToListAsync(ct)).Select(ToDto).ToList());
-
-    private static async Task<IResult> GetAsync(Guid id, AppDbContext db, ICurrentUser user, CancellationToken ct) =>
-        Results.Ok(ToDto(await GetManagedAsync(id, db, user, ct)));
+    private static async Task ApplyOverdueAsync(List<TenantDto> dtos, AppDbContext db, CancellationToken ct)
+    {
+        var ids = dtos.Select(t => t.Id).ToList();
+        var today = BillingNumbering.JordanToday();
+        var amounts = await db.BillingForms.AsNoTracking()
+            .Where(b => b.TenantId.HasValue && ids.Contains(b.TenantId.Value) &&
+                b.PublishedAtUtc != null && b.PaidAtUtc == null && b.AmountJod > 0 &&
+                b.DueDate.HasValue && b.DueDate.Value < today)
+            .GroupBy(b => b.TenantId!.Value)
+            .Select(g => new { Id = g.Key, Total = g.Sum(b => b.AmountJod ?? 0m), Count = g.Count() })
+            .ToListAsync(ct);
+        var map = amounts.ToDictionary(x => x.Id);
+        foreach (var dto in dtos)
+            if (map.TryGetValue(dto.Id, out var row))
+            { dto.OverdueAmountJod = row.Total; dto.OverdueBillCount = row.Count; }
+    }
+    private static async Task<IResult> ListAsync(AppDbContext db, ICurrentUser user, CancellationToken ct)
+    {
+        var dtos = (await Manageable(db, user).AsNoTracking().OrderBy(t => t.FullName)
+            .Take(500).ToListAsync(ct)).Select(ToDto).ToList();
+        await ApplyOverdueAsync(dtos, db, ct);
+        return Results.Ok(dtos);
+    }
+    private static async Task<IResult> GetAsync(Guid id, AppDbContext db, ICurrentUser user, CancellationToken ct)
+    {
+        var dtos = new List<TenantDto> { ToDto(await GetManagedAsync(id, db, user, ct)) };
+        await ApplyOverdueAsync(dtos, db, ct);
+        return Results.Ok(dtos[0]);
+    }
 
     private static string? Validate(TenantSaveRequest request)
     {
@@ -57,6 +83,11 @@ public static class TenantEndpoints
         if ((request.Email?.Length ?? 0) > 254 || (request.Phone?.Length ?? 0) > 50 ||
             (request.NationalId?.Length ?? 0) > 100 || (request.Address?.Length ?? 0) > 1000)
             return "One or more fields are too long.";
+        if (request.BillingEveryMonths is < 1 or > 12) return "Billing frequency must be between 1 and 12 months.";
+        if (request.RecurringAmountJod is < 0 or > 100_000_000) return "Invalid recurring amount.";
+        if (request.AutoBillingEnabled &&
+            (request.RecurringAmountJod is null or <= 0 || !request.NextBillingDate.HasValue))
+            return "Set the bill amount and first issue date before enabling automatic billing.";
         return null;
     }
 
@@ -67,6 +98,11 @@ public static class TenantEndpoints
         t.Phone = req.Phone?.Trim();
         t.NationalId = req.NationalId?.Trim();
         t.Address = req.Address?.Trim();
+        t.RecurringAmountJod = req.RecurringAmountJod;
+        t.BillingEveryMonths = req.BillingEveryMonths;
+        t.NextBillingDate = req.NextBillingDate;
+        t.AutoBillingEnabled = req.AutoBillingEnabled;
+        t.SmsOptIn = req.SmsOptIn;
     }
 
     private static async Task<IResult> CreateAsync(TenantSaveRequest req, AppDbContext db, ICurrentUser user, CancellationToken ct)

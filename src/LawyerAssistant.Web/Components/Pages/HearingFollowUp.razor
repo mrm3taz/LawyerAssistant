@@ -1,0 +1,72 @@
+@page "/calendar/hearings/{HearingId:guid}/follow-up"
+@attribute [Authorize(Roles = "Admin,Lawyer")]
+@inject ApiClient Api
+@inject Localizer L
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>@(L.IsRtl ? "توثيق الحضور وجدولة الجلسة القادمة" : "Record attendance and schedule next hearing")</PageTitle>
+<MudButton Href="/calendar" Variant="Variant.Outlined" Class="mb-3">@(L.IsRtl ? "العودة للتقويم" : "Back to calendar")</MudButton>
+<MudText Typo="Typo.h4" Class="mb-3">@(L.IsRtl ? "توثيق الحضور وتحديد الجلسة القادمة" : "Attended / Schedule next hearing")</MudText>
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+@if (_loading) { <MudProgressLinear Indeterminate="true" /> }
+else if (_hearing is not null)
+{
+    <MudPaper Class="pa-4" Style="max-width:750px">
+        <MudText Typo="Typo.h6">@_hearing.CaseNumber — @_hearing.CaseTitle</MudText>
+        <MudText Class="mb-2">@_hearing.Title</MudText>
+        <MudText Color="Color.Secondary" Class="mb-3">
+            @(L.IsRtl ? "تاريخ الجلسة السابقة" : "Previous hearing"):
+            @ToJordan(_hearing.StartsAtUtc).ToString("yyyy-MM-dd HH:mm")
+        </MudText>
+        @if (_hearing.AttendedAtUtc.HasValue)
+        {
+            <MudAlert Severity="Severity.Warning">@(L.IsRtl ? "تم تسجيل الحضور لهذه الجلسة" : "Attendance has already been recorded for this hearing.")</MudAlert>
+        }
+        else
+        {
+            <MudTextField T="string" @bind-Value="_title" Label="@(L.IsRtl ? "عنوان الجلسة القادمة" : "Next hearing title")" Variant="Variant.Outlined" Class="mb-3" />
+            <MudDatePicker @bind-Date="_nextDate" Label="@(L.IsRtl ? "تاريخ الجلسة القادمة" : "Next hearing date")" DateFormat="yyyy-MM-dd" Variant="Variant.Outlined" Class="mb-3" />
+            <MudTimePicker @bind-Time="_start" Label="@(L.IsRtl ? "وقت البدء (الأردن)" : "Start time (Jordan)")" Variant="Variant.Outlined" Class="mb-3" />
+            <MudTimePicker @bind-Time="_end" Label="@(L.IsRtl ? "وقت الانتهاء (الأردن)" : "End time (Jordan)")" Variant="Variant.Outlined" Class="mb-3" />
+            <MudTextField T="string" @bind-Value="_notes" Label="@(L.IsRtl ? "ملاحظات" : "Hearing notes")" Lines="3" Variant="Variant.Outlined" Class="mb-3" />
+            <MudAlert Severity="Severity.Info" Class="mb-3">@(L.IsRtl ? "عند الحفظ، سيتم تسجيل حضور الجلسة السابقة وإنشاء جلسة جديدة لنفس القضية." : "Saving records attendance for the previous hearing and creates the next hearing for the same case.")</MudAlert>
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="_saving" OnClick="SaveAsync">
+                @(L.IsRtl ? "تسجيل الحضور والجدولة" : "Record attendance and schedule")
+            </MudButton>
+        }
+    </MudPaper>
+}
+@code {
+    [Parameter] public Guid HearingId { get; set; }
+    private static readonly TimeZoneInfo Jordan = TimeZoneInfo.FindSystemTimeZoneById("Asia/Amman");
+    private static DateTime ToJordan(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Jordan);
+    private HearingDetailsDto? _hearing;
+    private string _title = "Next hearing", _notes = "";
+    private DateTime? _nextDate = ToJordan(DateTime.UtcNow).Date.AddDays(1);
+    private TimeSpan? _start = new TimeSpan(9, 0, 0), _end = new TimeSpan(10, 0, 0);
+    private bool _loading = true, _saving;
+    private string? _error;
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        var r = await Api.GetAsync<HearingDetailsDto>($"api/scheduling/hearings/{HearingId}");
+        if (r.Ok) _hearing = r.Value; else _error = r.Error;
+        _loading = false;
+    }
+    private async Task SaveAsync()
+    {
+        if (_nextDate is null || _start is null || _end is null || string.IsNullOrWhiteSpace(_title))
+        { _error = L["Validation.Required"]; return; }
+        var startLocal = DateTime.SpecifyKind(_nextDate.Value.Date.Add(_start.Value), DateTimeKind.Unspecified);
+        var endLocal = DateTime.SpecifyKind(_nextDate.Value.Date.Add(_end.Value), DateTimeKind.Unspecified);
+        var req = new HearingFollowUpRequest(_title.Trim(), TimeZoneInfo.ConvertTimeToUtc(startLocal, Jordan),
+            TimeZoneInfo.ConvertTimeToUtc(endLocal, Jordan), _notes);
+        _saving = true; _error = null;
+        var r = await Api.PostAsync<IdResponse>($"api/scheduling/hearings/{HearingId}/attend-and-schedule", req);
+        _saving = false;
+        if (!r.Ok) { _error = r.Error ?? L["Common.Error"]; return; }
+        Snackbar.Add(L["Common.Saved"], Severity.Success);
+        Nav.NavigateTo($"/calendar?case={_hearing!.CaseId}");
+    }
+}

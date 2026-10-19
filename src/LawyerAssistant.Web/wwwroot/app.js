@@ -42,5 +42,22 @@ window.laOpenOfficeEditor = function (frameId, editorUrl, accessToken, tokenExpi
     form.submit();
 };
 
-// Prints the standalone A4 stationery sheet; surrounding Blazor navigation is hidden by print CSS.
-window.laPrintBilling = function () { window.print(); };
+// Print the actual 210 x 297 mm stationery, without the old automatic zoom
+// (which made shorter bills occupy only the top of a sheet). The page itself
+// is full A4, with the footer and signature area at the bottom.
+window.laPrintBilling = function () {
+    const sheet = document.querySelector('.billing-sheet');
+    if (!sheet) return;
+
+    // Don't silently clip a long lease agreement or shrink legal text until
+    // unreadable. Notify the lawyer if the contents exceed the A4 layout.
+    const overflow = sheet.scrollHeight - sheet.clientHeight;
+    if (overflow > 3) {
+        const rtl = document.documentElement.getAttribute('dir') === 'rtl';
+        const message = rtl
+            ? 'نص هذا المستند أطول من صفحة A4 واحدة. قلّل النص أو اسمح بصفحات إضافية حتى يبقى مقروءاً. هل تريد متابعة الطباعة؟'
+            : 'This document contains more text than one A4 page can hold. Shorten the text or allow additional pages to keep it readable. Continue printing?';
+        if (!window.confirm(message)) return;
+    }
+    window.print();
+};

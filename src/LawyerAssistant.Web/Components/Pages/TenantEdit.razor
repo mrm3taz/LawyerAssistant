@@ -18,6 +18,14 @@ else
             <MudItem xs="12" md="6"><MudTextField T="string" @bind-Value="_phone" Label="@L["Client.Phone"]" Variant="Variant.Outlined" /></MudItem>
             <MudItem xs="12" md="6"><MudTextField T="string" @bind-Value="_nationalId" Label="@L["Client.NationalId"]" Variant="Variant.Outlined" /></MudItem>
             <MudItem xs="12"><MudTextField T="string" @bind-Value="_address" Label="@L["Tenant.Address"]" Lines="2" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12"><MudDivider Class="my-2" /><MudText Typo="Typo.h6">@(L.IsRtl ? "الفواتير الدورية للمستأجر" : "Recurring tenant invoices")</MudText></MudItem>
+            <MudItem xs="12" md="6"><MudNumericField T="decimal?" @bind-Value="_amount" Label="@(L.IsRtl ? "قيمة كل فاتورة (دينار)" : "Amount per invoice (JOD)")" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="6"><MudSelect T="int" @bind-Value="_every" Label="@(L.IsRtl ? "كل كم شهر تصدر الفاتورة" : "Issue every N months")" Variant="Variant.Outlined">
+                @foreach (var i in Enumerable.Range(1, 12)) { <MudSelectItem T="int" Value="@i">@i</MudSelectItem> }
+            </MudSelect></MudItem>
+            <MudItem xs="12" md="6"><MudDatePicker @bind-Date="_issueDate" Label="@(L.IsRtl ? "أول تاريخ إصدار" : "First issue date")" DateFormat="yyyy-MM-dd" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="6"><MudCheckBox T="bool" @bind-Value="_auto" Label="@(L.IsRtl ? "تفعيل إصدار الفواتير تلقائياً" : "Enable automatic invoice issuance")" /></MudItem>
+            <MudItem xs="12"><MudCheckBox T="bool" @bind-Value="_smsOptIn" Label="@(L.IsRtl ? "موافقة المستأجر على إشعارات الدفع عبر SMS" : "Tenant consented to SMS payment notifications")" /></MudItem>
         </MudGrid>
         <div class="d-flex justify-end gap-2 mt-4">
             <MudButton Href="/tenants" Variant="Variant.Outlined">@L["Common.Cancel"]</MudButton>
@@ -28,6 +36,10 @@ else
 @code {
     [Parameter] public Guid Id { get; set; }
     private string _name = "", _email = "", _phone = "", _nationalId = "", _address = "";
+    private decimal? _amount;
+    private int _every = 1;
+    private DateTime? _issueDate;
+    private bool _auto, _smsOptIn;
     private bool _busy, _loading;
     private string? _error;
     protected override async Task OnParametersSetAsync()
@@ -38,7 +50,11 @@ else
         {
             var r = await Api.GetAsync<TenantDto>($"api/tenants/{Id}");
             if (r.Ok && r.Value is { } t)
-            { _name = t.FullName; _email = t.Email ?? ""; _phone = t.Phone ?? ""; _nationalId = t.NationalId ?? ""; _address = t.Address ?? ""; }
+            { _name = t.FullName; _email = t.Email ?? ""; _phone = t.Phone ?? "";
+              _nationalId = t.NationalId ?? ""; _address = t.Address ?? "";
+              _amount = t.RecurringAmountJod; _every = t.BillingEveryMonths;
+              _issueDate = t.NextBillingDate?.ToDateTime(TimeOnly.MinValue);
+              _auto = t.AutoBillingEnabled; _smsOptIn = t.SmsOptIn; }
             else _error = r.Error;
         }
         _loading = false;
@@ -47,7 +63,8 @@ else
     {
         if (string.IsNullOrWhiteSpace(_name)) { _error = L["Tenant.Name"]; return; }
         _busy = true; _error = null;
-        var req = new TenantSaveRequest(_name, _email, _phone, _nationalId, _address);
+        var req = new TenantSaveRequest(_name, _email, _phone, _nationalId, _address, _amount, _every,
+            _issueDate.HasValue ? DateOnly.FromDateTime(_issueDate.Value) : null, _auto, _smsOptIn);
         if (Id != Guid.Empty)
         {
             var r = await Api.PutAsync($"api/tenants/{Id}", req);

@@ -1,8 +1,14 @@
 using LawyerAssistant.Application.Clients;
 using LawyerAssistant.Contracts.Clients;
 using LawyerAssistant.Contracts.Common;
+using LawyerAssistant.Application.Abstractions;
+using LawyerAssistant.Domain.Common;
+using LawyerAssistant.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace LawyerAssistant.Api.Endpoints;
+
+public sealed record AssignClientOwnerRequest(Guid? LawyerUserId);
 
 public static class ClientsEndpoints
 {
@@ -10,6 +16,21 @@ public static class ClientsEndpoints
     {
         // The firm's client records are staff-only.
         var g = app.MapGroup("/api/clients").RequireAuthorization(Policies.Staff);
+
+        g.MapPut("/{id:guid}/owner", async (Guid id, AssignClientOwnerRequest req,
+            AppDbContext db, ICurrentUser user, CancellationToken ct) =>
+        {
+            if (!user.IsAdmin) return Results.Forbid();
+            var client = await db.Clients.FirstOrDefaultAsync(c => c.Id == id, ct);
+            if (client is null) return Results.NotFound();
+            if (req.LawyerUserId.HasValue && !await db.Users.AnyAsync(u => u.Id == req.LawyerUserId && u.IsActive &&
+                db.UserRoles.Any(ur => ur.UserId == u.Id &&
+                    db.Roles.Any(r => r.Id == ur.RoleId && r.Name == Roles.Lawyer)), ct))
+                return Results.BadRequest(new { error = "Select an active lawyer account." });
+            client.OwnerLawyerUserId = req.LawyerUserId;
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        }).RequireAuthorization(p => p.RequireRole(Roles.Admin));
 
         g.MapGet("/", async (ListClientsHandler handler, CancellationToken ct) =>
             Results.Ok(await handler.HandleAsync(ct)));

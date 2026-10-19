@@ -22,12 +22,33 @@ else
                 <MudTextField T="string" @bind-Value="_caseSearch" Immediate="true"
                     Label="@L["Billing.SearchCase"]" Disabled="_editing" Variant="Variant.Outlined"
                     Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Class="mb-2" />
-                <MudSelect T="Guid" @bind-Value="_caseId" Label="@L["Billing.Case"]" Variant="Variant.Outlined" Disabled="_editing" Required="true">
+                <MudSelect T="Guid" Value="_caseId" ValueChanged="SetCase" Label="@L["Billing.Case"]" Variant="Variant.Outlined" Disabled="_editing">
+                    <MudSelectItem Value="@Guid.Empty">@(L.IsRtl ? "بدون قضية" : "No related case")</MudSelectItem>
                     @foreach (var c in FilteredCases)
                     {
                         <MudSelectItem Value="@c.Id">@c.CaseNumber — @c.ClientName</MudSelectItem>
                     }
                 </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <div class="d-flex gap-2 align-end mb-2">
+                    <MudTextField T="string" @bind-Value="_recipientSearch"
+                        Label="@(L.IsRtl ? "البحث ببريد العميل المسجّل" : "Find client by exact account email")"
+                        Disabled="@(_caseId != Guid.Empty)" Variant="Variant.Outlined" FullWidth="true" />
+                    <MudButton OnClick="SearchRecipientAsync" Disabled="@(_caseId != Guid.Empty)" Variant="Variant.Outlined">
+                        @(L.IsRtl ? "بحث" : "Search")
+                    </MudButton>
+                </div>
+                <MudSelect T="Guid" Value="_recipientUserId" ValueChanged="SetRecipient"
+                    Label="@(L.IsRtl ? "مشاركة مباشرة مع حساب العميل (اختياري)" : "Client portal recipient (optional)")"
+                    Variant="Variant.Outlined" Disabled="@(_caseId != Guid.Empty)">
+                    <MudSelectItem Value="@Guid.Empty">@(L.IsRtl ? "بدون مشاركة" : "Not shared")</MudSelectItem>
+                    @foreach (var r in _recipients)
+                    {
+                        <MudSelectItem Value="@r.Id">@r.FullName — @r.Email</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudText Typo="Typo.caption">@(L.IsRtl ? "بدون قضية أو مستلم: يحفظ المستند للمكتب فقط." : "No case or recipient: the form stays staff-only.")</MudText>
             </MudItem>
             }
             else
@@ -36,7 +57,7 @@ else
                     <MudTextField T="string" Value="@(_tenant?.FullName)" Label="@L["Tenant.Name"]" ReadOnly="true" Variant="Variant.Outlined" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudSelect T="Guid" @bind-Value="_lessorId" Label="@L["Tenant.Lessor"]" Disabled="_editing" Required="true" Variant="Variant.Outlined">
+                    <MudSelect T="Guid" @bind-Value="_lessorId" Label="@L["Tenant.Lessor"]" Disabled="_editing" Variant="Variant.Outlined">
                         @foreach (var c in _lessors)
                         {
                             <MudSelectItem Value="@c.Id">@c.FullName</MudSelectItem>
@@ -67,7 +88,7 @@ else
                     <MudItem xs="12" md="@(field.Kind == "multiline" ? 12 : 6)" @key="field.Key">
                         <MudTextField T="string" Value="@FieldValue(field.Key)"
                             ValueChanged="@((string value) => SetField(field.Key, value))"
-                            Label="@((L.IsRtl ? field.Ar : field.En) + (field.Required ? " *" : ""))"
+                            Label="@(L.IsRtl ? field.Ar : field.En)"
                             Lines="@(field.Kind == "multiline" ? 3 : 1)" Variant="Variant.Outlined" FullWidth="true" />
                     </MudItem>
                 }
@@ -85,6 +106,9 @@ else
     [Parameter] public Guid TenantId { get; set; }
     private Guid _tenantId;
     private Guid _lessorId;
+    private Guid _recipientUserId;
+    private string _recipientSearch = "";
+    private List<BillingRecipientDto> _recipients = new();
     private TenantDto? _tenant;
     private List<ClientDto> _lessors = new();
     private bool _editing => Id != Guid.Empty;
@@ -108,10 +132,12 @@ else
         _tenantId = TenantId;
         if (!_editing)
         {
-            _caseId = Guid.Empty; _lessorId = Guid.Empty; _caseSearch = "";
+            _caseId = Guid.Empty; _lessorId = Guid.Empty; _recipientUserId = Guid.Empty; _caseSearch = "";
             _fields = new(); _templateKey = _tenantId != Guid.Empty && Nav.Uri.Contains("/lease/new", StringComparison.OrdinalIgnoreCase)
                 ? "LeaseAgreement" : "CashReceipt";
         }
+        var recipients = await Api.GetAsync<List<BillingRecipientDto>>("api/billing/recipients");
+        if (recipients.Ok) _recipients = recipients.Value ?? new(); else _error = recipients.Error;
         var lessors = await Api.GetAsync<List<ClientDto>>("api/clients");
         if (lessors.Ok) _lessors = lessors.Value ?? new(); else _error = lessors.Error;
         if (_tenantId != Guid.Empty) await LoadTenantAsync();
@@ -126,6 +152,7 @@ else
                 if (form.Published) { Nav.NavigateTo($"/billing/{Id}"); return; }
                 _caseId = form.CaseId; _tenantId = form.TenantId ?? Guid.Empty;
                 _lessorId = form.LessorClientId ?? Guid.Empty;
+                _recipientUserId = form.RecipientUserId ?? Guid.Empty;
                 if (_tenantId != Guid.Empty) await LoadTenantAsync();
                 _templateKey = form.TemplateKey; _fields = form.Fields;
             }
@@ -146,6 +173,34 @@ else
         if (_tenant is not null && !_fields.ContainsKey("tenant"))
             _fields["tenant"] = _tenant.FullName + (string.IsNullOrWhiteSpace(_tenant.NationalId) ? "" : " — " + _tenant.NationalId);
     }
+    private async Task SearchRecipientAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_recipientSearch)) return;
+        var r = await Api.GetAsync<List<BillingRecipientDto>>(
+            $"api/billing/recipients?email={Uri.EscapeDataString(_recipientSearch.Trim())}");
+        if (!r.Ok) { _error = r.Error; return; }
+        var matches = r.Value ?? new();
+        if (matches.Count == 0)
+        {
+            _error = L.IsRtl ? "لم يتم العثور على حساب عميل مفعل ومؤكد لهذا البريد."
+                : "No verified client portal account was found for that exact email.";
+            return;
+        }
+        _error = null;
+        foreach (var recipient in matches)
+            if (_recipients.All(x => x.Id != recipient.Id)) _recipients.Add(recipient);
+        SetRecipient(matches[0].Id);
+    }
+    private void SetCase(Guid id)
+    {
+        _caseId = id;
+        if (id != Guid.Empty) _recipientUserId = Guid.Empty;
+    }
+    private void SetRecipient(Guid id)
+    {
+        _recipientUserId = id;
+        if (id != Guid.Empty) _caseId = Guid.Empty;
+    }
     private void OnTemplateChanged(string templateKey)
     {
         if (_editing || _templateKey == templateKey) return;
@@ -157,14 +212,17 @@ else
     private async Task SaveAsync()
     {
         _error = null;
-        if ((_tenantId == Guid.Empty && _caseId == Guid.Empty) ||
-            (_tenantId != Guid.Empty && _lessorId == Guid.Empty) || Template is null)
-        { _error = L["Billing.SelectCase"]; return; }
+        // Every template field, case reference, lessor and recipient is optional.
+        // Only the document type must be a supported template.
+        if (Template is null) { _error = L["Common.Error"]; return; }
         if (_tenantId != Guid.Empty && _templateKey == "LeaseAgreement") FillParties();
         _busy = true;
         var req = new BillingSaveRequest(_tenantId == Guid.Empty ? _caseId : Guid.Empty,
             _templateKey, new(_fields), _tenantId == Guid.Empty ? null : _tenantId,
-            _tenantId == Guid.Empty ? null : _lessorId);
+            _tenantId == Guid.Empty || _lessorId == Guid.Empty ? null : _lessorId,
+            _tenantId == Guid.Empty && _recipientUserId != Guid.Empty ? _recipientUserId : null,
+            _tenantId == Guid.Empty && _recipientUserId != Guid.Empty
+                ? _recipients.FirstOrDefault(r => r.Id == _recipientUserId)?.Email : null);
         if (_editing)
         {
             var result = await Api.PutAsync($"api/billing/{Id}", req);

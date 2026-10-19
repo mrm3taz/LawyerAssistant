@@ -26,6 +26,17 @@ else if (_tenant is not null)
                 <MudText>@L["Client.Phone"]: @_tenant.Phone</MudText>
                 <MudText>@L["Client.NationalId"]: @_tenant.NationalId</MudText>
                 <MudText>@L["Tenant.Address"]: @_tenant.Address</MudText>
+                <MudDivider Class="my-3" />
+                <MudText Typo="Typo.h6">@(L.IsRtl ? "ملخص الفواتير" : "Billing summary")</MudText>
+                <MudText>@(L.IsRtl ? "قيمة الفاتورة" : "Amount per invoice"):
+                    @(_tenant.RecurringAmountJod?.ToString("N2") ?? "—") JOD</MudText>
+                <MudText>@(L.IsRtl ? "تكرار الإصدار" : "Billing interval"): @_tenant.BillingEveryMonths @(L.IsRtl ? "شهر" : "months")</MudText>
+                <MudText>@(L.IsRtl ? "الإصدار القادم" : "Next issue"): @(_tenant.NextBillingDate?.ToString("yyyy-MM-dd") ?? "—")</MudText>
+                <MudText>@(L.IsRtl ? "إصدار تلقائي" : "Automatic issuance"): @(_tenant.AutoBillingEnabled ? (L.IsRtl ? "مفعّل" : "Enabled") : (L.IsRtl ? "متوقف" : "Disabled"))</MudText>
+                <MudText Color="@(_tenant.OverdueBillCount > 0 ? Color.Error : Color.Success)" Typo="Typo.h6" Class="mt-2">
+                    @(L.IsRtl ? "المبلغ المتأخر" : "Overdue amount"): @_tenant.OverdueAmountJod.ToString("N2") JOD
+                    (@_tenant.OverdueBillCount)
+                </MudText>
             </MudPaper>
             <MudPaper Class="pa-4">
                 <MudText Typo="Typo.h6" Class="mb-2">@L["Tenant.MyRentals"]</MudText>
@@ -77,13 +88,34 @@ else if (_tenant is not null)
                                StartIcon="@Icons.Material.Filled.Add">@L["Tenant.NewBill"]</MudButton>
                 </div>
                 <MudTable Items="OtherForms" Dense="true" Hover="true">
-                    <HeaderContent><MudTh>@L["Billing.Number"]</MudTh><MudTh>@L["Billing.Type"]</MudTh><MudTh>@L["Tenant.Lessor"]</MudTh><MudTh>@L["Common.Actions"]</MudTh></HeaderContent>
+                    <HeaderContent>
+                        <MudTh>@L["Billing.Number"]</MudTh>
+                        <MudTh>@(L.IsRtl ? "تاريخ الفاتورة" : "Bill date")</MudTh>
+                        <MudTh>@(L.IsRtl ? "تاريخ الاستحقاق" : "Due date")</MudTh>
+                        <MudTh>@(L.IsRtl ? "المبلغ (د.أ)" : "Amount (JOD)")</MudTh>
+                        <MudTh>@(L.IsRtl ? "حالة الدفع" : "Payment")</MudTh>
+                        <MudTh>@L["Common.Actions"]</MudTh>
+                    </HeaderContent>
                     <RowTemplate>
                         <MudTd><MudLink Href="@($"/billing/{context.Id}")">@context.Number</MudLink></MudTd>
-                        <MudTd>@(L.IsRtl ? BillingTemplates.Find(context.TemplateKey)?.Ar : BillingTemplates.Find(context.TemplateKey)?.En)</MudTd>
-                        <MudTd>@context.ClientName</MudTd>
+                        <MudTd>@context.CreatedAtUtc.ToString("yyyy-MM-dd")</MudTd>
+                        <MudTd>@(context.DueDate?.ToString("yyyy-MM-dd") ?? "—")</MudTd>
+                        <MudTd>@(context.AmountJod?.ToString("N2") ?? "—")</MudTd>
+                        <MudTd>
+                            <MudChip T="string" Size="Size.Small" Color="@(context.IsPaid ? Color.Success : context.IsOverdue ? Color.Error : Color.Default)">@PaymentLabel(context)</MudChip>
+                        </MudTd>
                         <MudTd>
                             <MudButton Href="@($"/billing/{context.Id}")" Size="Size.Small" Variant="Variant.Text">@L["Billing.View"]</MudButton>
+                            @if (context.Published && context.TemplateKey is "Invoice" or "CashReceipt" or "PaymentVoucher")
+                            {
+                                <MudButton Size="Size.Small" Disabled="_busy" OnClick="@(() => SetPaidAsync(context, !context.IsPaid))">
+                                    @(context.IsPaid ? (L.IsRtl ? "إلغاء الدفع" : "Unmark paid") : (L.IsRtl ? "تم الدفع" : "Mark paid"))
+                                </MudButton>
+                            }
+                            @if (context.IsPaid && context.TenantId.HasValue && _tenant.SmsOptIn && _tenant.PortalLinked && context.SmsNotifiedAtUtc is null)
+                            {
+                                <MudButton Size="Size.Small" Disabled="_busy" OnClick="@(() => SendSmsAsync(context))">@(L.IsRtl ? "إرسال SMS" : "Send SMS")</MudButton>
+                            }
                             @if (context.CanDelete)
                             {
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
@@ -104,6 +136,30 @@ else if (_tenant is not null)
     private List<BillingFormDto> _forms = new();
     private IEnumerable<BillingFormDto> LeaseForms => _forms.Where(f => f.TemplateKey == "LeaseAgreement");
     private IEnumerable<BillingFormDto> OtherForms => _forms.Where(f => f.TemplateKey != "LeaseAgreement");
+    private string PaymentLabel(BillingFormDto f) => !f.Published ? (L.IsRtl ? "مسودة" : "Draft") :
+        f.TemplateKey is not ("Invoice" or "CashReceipt" or "PaymentVoucher") ? "—" :
+        f.IsPaid ? (L.IsRtl ? "مدفوع" : "Paid") :
+        f.IsOverdue ? (L.IsRtl ? "متأخر" : "Overdue") :
+        (L.IsRtl ? "غير مدفوع" : "Unpaid");
+    private async Task SetPaidAsync(BillingFormDto f, bool paid)
+    {
+        _busy = true;
+        var r = await Api.PostAsync($"api/billing/{f.Id}/payment", new { Paid = paid });
+        if (r.Ok) await LoadAsync(); else Snackbar.Add(r.Error ?? L["Common.Error"], Severity.Error);
+        _busy = false;
+    }
+    private async Task SendSmsAsync(BillingFormDto f)
+    {
+        var yes = await Dialogs.ShowMessageBoxAsync(L["Common.ConfirmDelete"],
+            L.IsRtl ? "إرسال إشعار الدفع إلى هاتف المستأجر؟" : "Send a payment notification to the tenant's phone?",
+            yesText: L.IsRtl ? "إرسال" : "Send", cancelText: L["Common.Cancel"]);
+        if (yes != true) return;
+        _busy = true;
+        var r = await Api.PostAsync($"api/billing/{f.Id}/paid-sms", new { });
+        if (r.Ok) { Snackbar.Add(L["Common.Saved"], Severity.Success); await LoadAsync(); }
+        else Snackbar.Add(r.Error ?? L["Common.Error"], Severity.Error);
+        _busy = false;
+    }
     private bool _loading = true, _busy;
     private string? _error;
     protected override async Task OnParametersSetAsync() => await LoadAsync();

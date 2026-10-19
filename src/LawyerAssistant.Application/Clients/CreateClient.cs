@@ -21,14 +21,16 @@ public class CreateClientValidator : AbstractValidator<CreateClientRequest>
     }
 }
 
-public class CreateClientHandler(IAppDbContext db)
+public class CreateClientHandler(IAppDbContext db, ICurrentUser user)
 {
     public async Task<Guid> HandleAsync(CreateClientRequest req, CancellationToken ct)
     {
         new CreateClientValidator().ValidateAndThrow(req);
 
+        if (user.UserId is null) throw new LawyerAssistant.Application.Common.ForbiddenException("Sign in to create clients.");
         var client = new Client
         {
+            OwnerLawyerUserId = user.IsAdmin ? null : user.UserId,
             FullName = req.FullName.Trim(),
             Email = string.IsNullOrWhiteSpace(req.Email) ? null : req.Email.Trim(),
             Phone = req.Phone?.Trim(),

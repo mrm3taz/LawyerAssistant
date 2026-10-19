@@ -15,8 +15,18 @@ public sealed class BillingForm : AuditableEntity
     public Tenant? Tenant { get; set; }
     public Guid? LessorClientId { get; set; }
     public Client? LessorClient { get; set; }
+    // A direct, explicit client-portal grant for forms without a case or tenant.
+    // Never infer document access from matching unverified email addresses.
+    public Guid? RecipientUserId { get; set; }
+    public string? RecipientName { get; set; }
     public Guid LawyerUserId { get; set; }
     public string Number { get; set; } = "";
+    public decimal? AmountJod { get; set; }
+    public DateOnly? DueDate { get; set; }
+    public DateOnly? BillingPeriodStart { get; set; }
+    public DateTime? PaidAtUtc { get; set; }
+    public Guid? PaidByUserId { get; set; }
+    public DateTime? SmsNotifiedAtUtc { get; set; }
     public string TemplateKey { get; set; } = "";
     public string FieldsJson { get; set; } = "{}";
     public string BrandingJson { get; set; } = "{}";

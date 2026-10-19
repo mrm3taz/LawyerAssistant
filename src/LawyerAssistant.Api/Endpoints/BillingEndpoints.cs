@@ -28,12 +28,15 @@ public static class BillingEndpoints
 
         var staff = app.MapGroup("/api/billing").RequireAuthorization(Policies.Staff);
         staff.MapGet("/profile", ProfileAsync);
+        staff.MapGet("/recipients", RecipientsAsync);
         staff.MapPut("/profile", UpdateProfileAsync);
         staff.MapPost("/", CreateAsync);
         staff.MapPut("/{id:guid}", UpdateAsync);
         staff.MapPost("/{id:guid}/publish", PublishAsync);
         staff.MapPost("/{id:guid}/email", EmailAsync);
         staff.MapDelete("/{id:guid}", DeleteAsync);
+        staff.MapPost("/{id:guid}/payment", SetPaymentAsync);
+        staff.MapPost("/{id:guid}/paid-sms", SendPaymentSmsAsync);
     }
 
     // Keep case permissions independent from tenant invitations: clients can only see
@@ -48,10 +51,11 @@ public static class BillingEndpoints
         var userId = user.UserId;
         return db.BillingForms.Where(f =>
             (isStaff || f.PublishedAtUtc != null) &&
-            (f.CaseId.HasValue && allowedCases.Contains(f.CaseId.Value) ||
-             f.TenantId.HasValue && (isAdmin ||
-               isLawyer && f.LawyerUserId == userId ||
-               isClient && f.Tenant!.PortalUserId == userId)));
+            (isAdmin ||
+             isLawyer && f.LawyerUserId == userId ||
+             f.CaseId.HasValue && allowedCases.Contains(f.CaseId.Value) ||
+             f.TenantId.HasValue && isClient && f.Tenant!.PortalUserId == userId ||
+             isClient && f.RecipientUserId.HasValue && f.RecipientUserId == userId));
     }
 
     private static IQueryable<BillingForm> WithParticipants(IQueryable<BillingForm> query) =>
@@ -70,6 +74,38 @@ public static class BillingEndpoints
     {
         var form = await AuthorizedAsync(id, db, user, false, ct);
         return Results.Ok(ToDto(form, user));
+    }
+
+    private static async Task<IResult> RecipientsAsync(string? email, AppDbContext db, ICurrentUser user, CancellationToken ct)
+    {
+        // Lawyers can also find an existing, email-verified portal account by its
+        // exact email address, without listing every firm's client directory.
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            if (!EmailValidation.IsValid(email))
+                return Results.BadRequest(new { error = "Enter the client's exact valid email address." });
+            var normalized = email.Trim().ToUpperInvariant();
+            if (!user.IsAdmin && !await db.Clients.AnyAsync(c => c.OwnerLawyerUserId == user.UserId &&
+                c.Email != null && c.Email.ToUpper() == normalized, ct))
+                return Results.Ok(Array.Empty<BillingRecipientDto>());
+            var verified = await db.Users.AsNoTracking()
+                .Where(u => u.IsActive && u.EmailConfirmed && u.NormalizedEmail == normalized &&
+                    db.UserRoles.Any(ur => ur.UserId == u.Id &&
+                        db.Roles.Any(r => r.Id == ur.RoleId && r.Name == Roles.Client)))
+                .Select(u => new { u.Id, u.FullName, u.Email }).Take(1).ToListAsync(ct);
+            return Results.Ok(verified);
+        }
+        var accessibleCaseIds = db.Cases.AsNoTracking().VisibleTo(user).Select(c => c.Id);
+        var ids = db.CaseClientAccesses.Where(a => accessibleCaseIds.Contains(a.CaseId))
+            .Select(a => a.UserId);
+        var recipients = await db.Users.AsNoTracking()
+            .Where(u => u.IsActive && ids.Contains(u.Id) &&
+                db.UserRoles.Any(ur => ur.UserId == u.Id &&
+                    db.Roles.Any(r => r.Id == ur.RoleId && r.Name == Roles.Client)))
+            .OrderBy(u => u.FullName)
+            .Select(u => new { u.Id, u.FullName, u.Email })
+            .Take(500).ToListAsync(ct);
+        return Results.Ok(recipients);
     }
 
     private static async Task<IResult> ProfileAsync(AppDbContext db, ICurrentUser user, CancellationToken ct)
@@ -121,51 +157,105 @@ public static class BillingEndpoints
 
         Guid? caseId = null;
         Tenant? tenant = null;
+        string? recipientName = null;
         if (req.TenantId.HasValue)
         {
-            if (req.CaseId != Guid.Empty || !req.LessorClientId.HasValue)
-                return Results.BadRequest(new { error = "Tenant forms require a lessor client and no case number." });
-            var lessorId = req.LessorClientId.Value;
+            if (req.CaseId != Guid.Empty || req.RecipientUserId.HasValue)
+                return Results.BadRequest(new { error = "Tenant forms cannot link a case or a separate recipient." });
             tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == req.TenantId &&
                 (user.IsAdmin || t.LawyerUserId == userId), ct);
             if (tenant is null) return Results.NotFound();
-            if (!await db.Clients.AnyAsync(c => c.Id == lessorId, ct))
-                return Results.BadRequest(new { error = "Select an existing lessor client." });
+            if (req.LessorClientId.HasValue &&
+                !await db.Clients.AnyAsync(c => c.Id == req.LessorClientId.Value && (user.IsAdmin || c.OwnerLawyerUserId == userId), ct))
+                return Results.BadRequest(new { error = "Choose an existing lessor client." });
         }
         else
         {
-            if (req.CaseId == Guid.Empty || req.LessorClientId.HasValue)
-                return Results.BadRequest(new { error = "Choose a valid case." });
-            await CaseAccess.GetAccessibleAsync(db, user, req.CaseId, ct);
-            caseId = req.CaseId;
+            if (req.LessorClientId.HasValue || (req.CaseId != Guid.Empty && req.RecipientUserId.HasValue))
+                return Results.BadRequest(new { error = "Choose either a case or a standalone recipient." });
+            if (req.CaseId != Guid.Empty)
+            {
+                await CaseAccess.GetAccessibleAsync(db, user, req.CaseId, ct);
+                caseId = req.CaseId;
+            }
+            if (req.RecipientUserId.HasValue)
+            {
+                // Only an existing case-linked client portal account can be selected.
+                // Assigning an account is an explicit access grant, never an email-name match.
+                var caseIds = db.Cases.VisibleTo(user).Select(c => c.Id);
+                var recipient = await db.Users.AsNoTracking().Where(u => u.Id == req.RecipientUserId.Value && u.IsActive &&
+                    (db.CaseClientAccesses.Any(a => a.UserId == u.Id && caseIds.Contains(a.CaseId)) ||
+                     u.EmailConfirmed && req.RecipientEmail != null &&
+                     u.NormalizedEmail == req.RecipientEmail.Trim().ToUpper() &&
+                     db.Clients.Any(c => (user.IsAdmin || c.OwnerLawyerUserId == userId) &&
+                         c.Email != null && c.Email.ToUpper() == req.RecipientEmail.Trim().ToUpper())) &&
+                    db.UserRoles.Any(ur => ur.UserId == u.Id &&
+                        db.Roles.Any(r => r.Id == ur.RoleId && r.Name == Roles.Client)))
+                    .Select(u => new { u.FullName }).FirstOrDefaultAsync(ct);
+                if (recipient is null) return Results.BadRequest(new { error = "Select an existing authorized client portal account." });
+                recipientName = recipient.FullName;
+            }
         }
 
         var profile = await db.BillingProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.LawyerUserId == userId, ct);
+        await using var billingTx = await db.Database.BeginTransactionAsync(ct);
+        var issuedOn = BillingNumbering.JordanToday();
         var form = new BillingForm
         {
             CaseId = caseId, TenantId = tenant?.Id, LessorClientId = req.LessorClientId,
+            RecipientUserId = req.RecipientUserId, RecipientName = recipientName,
             LawyerUserId = userId, TemplateKey = template.Key,
-            Number = $"{template.Prefix}-{DateTime.UtcNow:yyyy}-{Guid.NewGuid():N}"[..(template.Prefix.Length + 18)].ToUpperInvariant(),
+            Number = await BillingNumbering.NextAsync(db, template.Prefix, issuedOn, ct),
+            AmountJod = MoneyField(req.Fields), DueDate = DateField(req.Fields),
             FieldsJson = JsonSerializer.Serialize(req.Fields, Json),
             BrandingJson = JsonSerializer.Serialize(ParseProfile(profile?.SettingsJson), Json)
         };
         db.BillingForms.Add(form);
         await db.SaveChangesAsync(ct);
+        await billingTx.CommitAsync(ct);
         return Results.Created($"/api/billing/{form.Id}", new { form.Id });
     }
 
     private static async Task<IResult> UpdateAsync(Guid id, BillingSaveRequest req, AppDbContext db, ICurrentUser user, CancellationToken ct)
     {
+        if (user.UserId is not { } userId) return Results.Unauthorized();
         var form = await AuthorizedAsync(id, db, user, true, ct);
         if (form.PublishedAtUtc is not null)
             return Results.Conflict(new { error = "Published forms cannot be edited. Create a new draft." });
         if (form.CaseId != (req.CaseId == Guid.Empty ? null : req.CaseId) ||
             form.TenantId != req.TenantId || form.LessorClientId != req.LessorClientId ||
             form.TemplateKey != req.TemplateKey)
-            return Results.BadRequest(new { error = "Participants and template cannot be changed after creation." });
+            return Results.BadRequest(new { error = "Case, tenant and template cannot be changed after creation." });
+        // An unissued standalone bill may be assigned to a portal recipient
+        // later without requiring a case or recreating the whole document.
+        if (!form.CaseId.HasValue && !form.TenantId.HasValue && form.RecipientUserId != req.RecipientUserId)
+        {
+            string? recipientName = null;
+            if (req.RecipientUserId.HasValue)
+            {
+                var caseIds = db.Cases.VisibleTo(user).Select(c => c.Id);
+                var recipient = await db.Users.AsNoTracking().Where(u => u.Id == req.RecipientUserId.Value && u.IsActive &&
+                    (db.CaseClientAccesses.Any(a => a.UserId == u.Id && caseIds.Contains(a.CaseId)) ||
+                     u.EmailConfirmed && req.RecipientEmail != null &&
+                     u.NormalizedEmail == req.RecipientEmail.Trim().ToUpper() &&
+                     db.Clients.Any(c => (user.IsAdmin || c.OwnerLawyerUserId == userId) &&
+                         c.Email != null && c.Email.ToUpper() == req.RecipientEmail.Trim().ToUpper())) &&
+                    db.UserRoles.Any(ur => ur.UserId == u.Id &&
+                        db.Roles.Any(r => r.Id == ur.RoleId && r.Name == Roles.Client)))
+                    .Select(u => new { u.FullName }).FirstOrDefaultAsync(ct);
+                if (recipient is null) return Results.BadRequest(new { error = "Select an existing authorized client portal account." });
+                recipientName = recipient.FullName;
+            }
+            form.RecipientUserId = req.RecipientUserId;
+            form.RecipientName = recipientName;
+        }
+        else if ((form.CaseId.HasValue || form.TenantId.HasValue) && req.RecipientUserId.HasValue)
+            return Results.BadRequest(new { error = "Case and tenant forms cannot assign a separate recipient." });
         if (Validate(req, required: false) is null)
             return Results.BadRequest(new { error = "Invalid form fields." });
         form.FieldsJson = JsonSerializer.Serialize(req.Fields, Json);
+        form.AmountJod = MoneyField(req.Fields);
+        form.DueDate = DateField(req.Fields);
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
     }
@@ -193,9 +283,11 @@ public static class BillingEndpoints
     {
         var form = await AuthorizedAsync(id, db, user, true, ct);
         if (form.PublishedAtUtc is not null) return Results.Conflict(new { error = "This form is already published." });
-        var request = new BillingSaveRequest(form.CaseId ?? Guid.Empty, form.TemplateKey, ParseFields(form.FieldsJson), form.TenantId, form.LessorClientId);
-        if (Validate(request, required: true) is null)
-            return Results.BadRequest(new { error = "Complete all required fields before publishing." });
+        var request = new BillingSaveRequest(form.CaseId ?? Guid.Empty, form.TemplateKey, ParseFields(form.FieldsJson), form.TenantId, form.LessorClientId, form.RecipientUserId);
+        // Empty template fields and the case reference are allowed. Supplied values
+        // must still have safe length/type; otherwise the document is rejected.
+        if (Validate(request, required: false) is null)
+            return Results.BadRequest(new { error = "Some entered values have invalid formats." });
         form.PublishedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
@@ -218,7 +310,14 @@ public static class BillingEndpoints
             if (string.IsNullOrWhiteSpace(recipient) || !EmailValidation.IsValid(recipient))
                 return Results.BadRequest(new { error = "The tenant's linked portal account has no valid email." });
         }
-        else
+        else if (form.RecipientUserId.HasValue)
+        {
+            recipient = await db.Users.Where(u => u.Id == form.RecipientUserId.Value && u.IsActive)
+                .Select(u => u.Email).FirstOrDefaultAsync(ct);
+            if (string.IsNullOrWhiteSpace(recipient) || !EmailValidation.IsValid(recipient))
+                return Results.BadRequest(new { error = "The selected client's portal account has no valid email." });
+        }
+        else if (form.CaseId.HasValue)
         {
             recipient = form.Case!.Client.Email?.Trim();
             if (string.IsNullOrWhiteSpace(recipient) || !EmailValidation.IsValid(recipient))
@@ -230,6 +329,9 @@ public static class BillingEndpoints
             if (!linked)
                 return Results.BadRequest(new { error = "Give the matching registered client account access to this case before emailing." });
         }
+
+        else
+            return Results.BadRequest(new { error = "Choose a client portal recipient or a related case before emailing this form." });
 
         var host = cfg["Smtp:Host"];
         var from = cfg["Smtp:From"];
@@ -252,7 +354,8 @@ public static class BillingEndpoints
                 $"<p><b>Reference:</b> {H(form.Number)}<br/>" +
                 (form.TenantId.HasValue
                     ? $"<b>Tenant:</b> {H(form.Tenant?.FullName)}<br/><b>Lessor:</b> {H(form.LessorClient?.FullName)}"
-                    : $"<b>Case:</b> {H(form.Case?.CaseNumber)}") + "</p>" +
+                    : form.CaseId.HasValue ? $"<b>Case:</b> {H(form.Case?.CaseNumber)}"
+                    : $"<b>Client:</b> {H(form.RecipientName)}") + "</p>" +
                 $"<table style='border-collapse:collapse'>{table}</table>" +
                 $"<p>Access the original in your secure client portal: <a href='{H(link.ToString())}'>{H(link.ToString())}</a></p>" +
                 "<p>يرجى الدخول إلى بوابة العميل للاطلاع على النسخة الأصلية.</p></div>"
@@ -267,6 +370,72 @@ public static class BillingEndpoints
         try { await smtp.SendMailAsync(msg, ct); }
         catch (SmtpException) { return Results.Problem("Email delivery failed. Check SMTP settings and try again.", statusCode: 502); }
         form.EmailedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static decimal? MoneyField(Dictionary<string,string> fields) =>
+        fields.TryGetValue("amount", out var raw) &&
+        decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) ? amount : null;
+    private static DateOnly? DateField(Dictionary<string,string> fields) =>
+        fields.TryGetValue("dueDate", out var raw) &&
+        DateOnly.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
+
+    private sealed record PaymentChangeRequest(bool Paid);
+
+    private static async Task<IResult> SetPaymentAsync(Guid id, PaymentChangeRequest request, AppDbContext db,
+        ICurrentUser user, CancellationToken ct)
+    {
+        var form = await AuthorizedAsync(id, db, user, true, ct);
+        if (form.TemplateKey is not ("Invoice" or "CashReceipt" or "PaymentVoucher"))
+            return Results.BadRequest(new { error = "Payment tracking is for monetary billing forms only." });
+        if (!form.PublishedAtUtc.HasValue)
+            return Results.BadRequest(new { error = "Publish the bill before changing its payment state." });
+        // An explicit staff action. This does not automatically send messages.
+        form.PaidAtUtc = request.Paid ? form.PaidAtUtc ?? DateTime.UtcNow : null;
+        form.PaidByUserId = request.Paid ? user.UserId : null;
+        if (!request.Paid) form.SmsNotifiedAtUtc = null;
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> SendPaymentSmsAsync(Guid id, AppDbContext db, ICurrentUser user,
+        IConfiguration cfg, IHttpClientFactory factory, CancellationToken ct)
+    {
+        var form = await AuthorizedAsync(id, db, user, true, ct);
+        if (!form.PaidAtUtc.HasValue || !form.TenantId.HasValue || form.Tenant is null)
+            return Results.BadRequest(new { error = "A paid tenant bill is required." });
+        if (!form.Tenant.SmsOptIn || form.Tenant.PortalUserId is null)
+            return Results.BadRequest(new { error = "Tenant consent and linked portal account are required." });
+        var phone = form.Tenant.Phone?.Trim();
+        if (phone is null || !System.Text.RegularExpressions.Regex.IsMatch(phone, @"^\+[1-9][0-9]{7,14}$"))
+            return Results.BadRequest(new { error = "Tenant phone must use E.164 format, e.g. +9627XXXXXXXX." });
+        var sid = cfg["Twilio:AccountSid"]; var token = cfg["Twilio:AuthToken"]; var from = cfg["Twilio:From"];
+        if (string.IsNullOrWhiteSpace(sid) || string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(from))
+            return Results.BadRequest(new { error = "SMS provider is not configured. Payment status was not changed." });
+        if (form.SmsNotifiedAtUtc.HasValue)
+            return Results.Conflict(new { error = "A payment notification was already sent for this bill." });
+        // Avoid financial or client identifiers in SMS; do not send an unauthenticated document link.
+        using var req = new HttpRequestMessage(HttpMethod.Post,
+            $"https://api.twilio.com/2010-04-01/Accounts/{Uri.EscapeDataString(sid)}/Messages.json");
+        req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic",
+            Convert.ToBase64String(Encoding.UTF8.GetBytes(sid + ":" + token)));
+        req.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["From"] = from, ["To"] = phone,
+            ["Body"] = "Your payment was recorded. Sign in to your LawyerAssistant portal to view your bill. تم تسجيل الدفعة. يرجى الدخول إلى بوابة العميل."
+        });
+        try
+        {
+            using var response = await factory.CreateClient().SendAsync(req, ct);
+            if (!response.IsSuccessStatusCode)
+                return Results.Problem("SMS provider rejected the notification. The payment is still recorded.", statusCode: 502);
+        }
+        catch (HttpRequestException)
+        {
+            return Results.Problem("SMS provider is unavailable. The payment is still recorded.", statusCode: 502);
+        }
+        form.SmsNotifiedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
     }
@@ -294,7 +463,7 @@ public static class BillingEndpoints
         var form = await WithParticipants(VisibleForms(db, user)).FirstOrDefaultAsync(f => f.Id == id, ct);
         if (form is null) throw new NotFoundException("Billing form not found.");
         if (write && (!user.IsStaff() ||
-            form.TenantId.HasValue && !user.IsAdmin && form.LawyerUserId != user.UserId))
+            !user.IsAdmin && form.LawyerUserId != user.UserId))
             throw new ForbiddenException("Only an authorized lawyer can manage this billing form.");
         return form;
     }
@@ -312,9 +481,15 @@ public static class BillingEndpoints
     private static BillingFormDto ToDto(BillingForm f, ICurrentUser user) => new()
     {
         Id = f.Id, CaseId = f.CaseId ?? Guid.Empty, CaseNumber = f.Case?.CaseNumber ?? "",
-        ClientName = f.TenantId.HasValue ? f.LessorClient?.FullName ?? "" : f.Case?.Client.FullName ?? "",
+        ClientName = f.TenantId.HasValue ? f.LessorClient?.FullName ?? "" : f.Case?.Client.FullName ?? f.RecipientName ?? "",
         TenantId = f.TenantId, TenantName = f.Tenant?.FullName ?? "", LessorClientId = f.LessorClientId,
-        Number = f.Number, TemplateKey = f.TemplateKey, CanDelete = user.IsStaff() && (user.IsAdmin || f.LawyerUserId == user.UserId), Fields = ParseFields(f.FieldsJson),
+        RecipientUserId = f.RecipientUserId,
+        Number = f.Number, TemplateKey = f.TemplateKey,
+        AmountJod = f.AmountJod, DueDate = f.DueDate, BillingPeriodStart = f.BillingPeriodStart,
+        PaidAtUtc = f.PaidAtUtc, SmsNotifiedAtUtc = f.SmsNotifiedAtUtc,
+        IsOverdue = f.PublishedAtUtc.HasValue && !f.PaidAtUtc.HasValue && f.AmountJod > 0 &&
+            f.DueDate.HasValue && f.DueDate.Value < BillingNumbering.JordanToday(),
+        CanDelete = user.IsStaff() && (user.IsAdmin || f.LawyerUserId == user.UserId), Fields = ParseFields(f.FieldsJson),
         Branding = ParseProfile(f.BrandingJson), Published = f.PublishedAtUtc is not null,
         CreatedAtUtc = f.CreatedAtUtc, PublishedAtUtc = f.PublishedAtUtc, EmailedAtUtc = f.EmailedAtUtc
     };

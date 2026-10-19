@@ -24,7 +24,7 @@ public class GetDashboardHandler(IAppDbContext db, ICurrentUser user)
             .Sum(x => x.Count);
 
         // The firm's client list is not shown to client accounts.
-        var totalClients = user.IsStaff() ? await db.Clients.CountAsync(ct) : 0;
+        var totalClients = user.IsStaff() ? await db.Clients.CountAsync(c => user.IsAdmin || c.OwnerLawyerUserId == user.UserId, ct) : 0;
 
         var recent = await visible
             .OrderByDescending(c => c.CreatedAtUtc)

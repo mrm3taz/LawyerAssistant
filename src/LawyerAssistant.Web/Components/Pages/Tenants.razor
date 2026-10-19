@@ -19,11 +19,12 @@
     <MudTable Items="_tenants" Dense="true" Hover="true" Loading="_loading" Filter="Filter">
         <ToolBarContent><MudTextField @bind-Value="_search" Placeholder="@L["Client.SearchHint"]" Immediate="true" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" /></ToolBarContent>
         <HeaderContent>
-            <MudTh>@L["Tenant.Name"]</MudTh><MudTh>@L["Client.Email"]</MudTh><MudTh>@L["Client.Phone"]</MudTh><MudTh>@L["Billing.Status"]</MudTh><MudTh>@L["Common.Actions"]</MudTh>
+            <MudTh>@L["Tenant.Name"]</MudTh><MudTh>@L["Client.Email"]</MudTh><MudTh>@L["Client.Phone"]</MudTh><MudTh>@(L.IsRtl ? "المبالغ المتأخرة" : "Overdue (JOD)")</MudTh><MudTh>@L["Billing.Status"]</MudTh><MudTh>@L["Common.Actions"]</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><MudLink Href="@($"/tenants/{context.Id}")">@context.FullName</MudLink></MudTd>
             <MudTd>@context.Email</MudTd><MudTd>@context.Phone</MudTd>
+            <MudTd>@context.OverdueAmountJod.ToString("N2") (@context.OverdueBillCount)</MudTd>
             <MudTd>@(context.PortalLinked ? L["Tenant.Linked"] : L["Tenant.NotLinked"])</MudTd>
             <MudTd>
                 <MudButton Href="@($"/tenants/{context.Id}")" Variant="Variant.Text" Size="Size.Small">@L["Billing.View"]</MudButton>

@@ -63,6 +63,14 @@ namespace LawyerAssistant.Infrastructure.Migrations
                     b.Property<Guid?>("CaseId").HasColumnType("uuid");
                     b.Property<Guid?>("TenantId").HasColumnType("uuid");
                     b.Property<Guid?>("LessorClientId").HasColumnType("uuid");
+                    b.Property<Guid?>("RecipientUserId").HasColumnType("uuid");
+                    b.Property<string>("RecipientName").HasMaxLength(256).HasColumnType("character varying(256)");
+                    b.Property<decimal?>("AmountJod").HasPrecision(14, 2).HasColumnType("numeric(14,2)");
+                    b.Property<DateOnly?>("DueDate").HasColumnType("date");
+                    b.Property<DateOnly?>("BillingPeriodStart").HasColumnType("date");
+                    b.Property<DateTime?>("PaidAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid?>("PaidByUserId").HasColumnType("uuid");
+                    b.Property<DateTime?>("SmsNotifiedAtUtc").HasColumnType("timestamp with time zone");
                     b.Property<Guid>("LawyerUserId").HasColumnType("uuid");
                     b.Property<string>("Number").IsRequired().HasMaxLength(60).HasColumnType("character varying(60)");
                     b.Property<string>("TemplateKey").IsRequired().HasMaxLength(50).HasColumnType("character varying(50)");
@@ -79,7 +87,10 @@ namespace LawyerAssistant.Infrastructure.Migrations
                     b.HasIndex("Number").IsUnique();
                     b.HasIndex("CaseId", "PublishedAtUtc");
                     b.HasIndex("TenantId", "PublishedAtUtc");
+                    b.HasIndex("TenantId", "BillingPeriodStart").IsUnique()
+                        .HasFilter("\"TenantId\" IS NOT NULL AND \"BillingPeriodStart\" IS NOT NULL");
                     b.HasIndex("LessorClientId");
+                    b.HasIndex("RecipientUserId");
                     b.ToTable("BillingForms");
                 });
 
@@ -101,6 +112,11 @@ namespace LawyerAssistant.Infrastructure.Migrations
             modelBuilder.Entity("LawyerAssistant.Domain.Tenants.Tenant", b =>
                 {
                     b.Property<Guid>("Id").HasColumnType("uuid");
+                    b.Property<decimal?>("RecurringAmountJod").HasPrecision(14, 2).HasColumnType("numeric(14,2)");
+                    b.Property<int>("BillingEveryMonths").HasColumnType("integer");
+                    b.Property<DateOnly?>("NextBillingDate").HasColumnType("date");
+                    b.Property<bool>("AutoBillingEnabled").HasColumnType("boolean");
+                    b.Property<bool>("SmsOptIn").HasColumnType("boolean");
                     b.Property<Guid>("LawyerUserId").HasColumnType("uuid");
                     b.Property<string>("FullName").IsRequired().HasMaxLength(250).HasColumnType("character varying(250)");
                     b.Property<string>("Email").HasMaxLength(254).HasColumnType("character varying(254)");
@@ -520,6 +536,7 @@ namespace LawyerAssistant.Infrastructure.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<Guid?>("OwnerLawyerUserId").HasColumnType("uuid");
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -550,6 +567,7 @@ namespace LawyerAssistant.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("FullName");
+                    b.HasIndex("OwnerLawyerUserId");
 
                     b.HasIndex("NationalId");
 
@@ -654,6 +672,8 @@ namespace LawyerAssistant.Infrastructure.Migrations
                     b.Property<Guid?>("CaseId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("AttendedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid?>("AttendedByUserId").HasColumnType("uuid");
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -954,6 +974,9 @@ namespace LawyerAssistant.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("LawyerAssistant.Domain.Clients.Client", "LessorClient")
                         .WithMany().HasForeignKey("LessorClientId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("LawyerAssistant.Infrastructure.Identity.AppUser", null)
+                        .WithMany().HasForeignKey("RecipientUserId")
                         .OnDelete(DeleteBehavior.Restrict);
                     b.Navigation("Case");
                     b.Navigation("Tenant");

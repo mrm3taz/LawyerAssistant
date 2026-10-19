@@ -14,6 +14,7 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         b.Property(x => x.NationalId).HasMaxLength(100);
         b.Property(x => x.Address).HasMaxLength(1000);
         b.Property(x => x.InvitationHash).HasMaxLength(64);
+        b.Property(x => x.RecurringAmountJod).HasPrecision(14, 2);
         b.HasIndex(x => x.LawyerUserId);
         b.HasIndex(x => x.PortalUserId);
     }

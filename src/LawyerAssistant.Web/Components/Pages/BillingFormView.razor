@@ -32,11 +32,21 @@ else if (_form is not null)
     }
     else if (IsStaff)
     {
+        @if (!HasPortalRecipient)
+        {
+            <MudAlert Severity="Severity.Warning" Class="billing-screen-controls mb-3">
+                @(L.IsRtl ? "هذا المستند منشور داخل المكتب فقط، ولم يُشارك مع حساب عميل." : "This form is published for staff only; no client portal account is linked.")
+            </MudAlert>
+        }
         <MudPaper Class="billing-screen-controls pa-3 mb-3">
             <MudText Typo="Typo.subtitle1">@L["Billing.Delivery"]</MudText>
             <MudText Typo="Typo.body2">@(_form.TenantId.HasValue ? L["Tenant.PortalHelp"] : L["Billing.PortalHelp"])</MudText>
             <MudCheckBox T="bool" @bind-Value="_confirmEmail" Label="@(_form.TenantId.HasValue ? L["Tenant.EmailConsent"] : L["Billing.EmailConsent"])" Class="mt-2" />
-            <MudButton Disabled="@(_busy || !_confirmEmail)" OnClick="EmailAsync" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Email">@L["Billing.Email"]</MudButton>
+            <MudButton Disabled="@(_busy || !_confirmEmail || !HasPortalRecipient)" OnClick="EmailAsync" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Email">@L["Billing.Email"]</MudButton>
+            @if (!HasPortalRecipient)
+            {
+                <MudText Typo="Typo.caption">@(L.IsRtl ? "لا توجد قضية أو حساب عميل أو مستأجر مرتبط للإرسال." : "Add a related case, client portal recipient, or linked tenant to enable email delivery.")</MudText>
+            }
             @if (_form.EmailedAtUtc is not null)
             {
                 <MudText Typo="Typo.caption" Class="d-block mt-2">@L["Billing.EmailedOn"]: @(_form.EmailedAtUtc.Value.ToString("yyyy-MM-dd HH:mm")) UTC</MudText>
@@ -71,18 +81,19 @@ else if (_form is not null)
                 <div><strong>@L["Billing.Date"]:</strong> @_form.CreatedAtUtc.ToString("yyyy/MM/dd")</div>
             </div>
             <div class="bill-document-title">@TemplateName</div>
-            <div class="bill-case-bar">
-                @if (_form.TenantId.HasValue)
-                {
-                    <div><strong>@L["Tenant.Lessor"]:</strong> @_form.ClientName</div>
-                    <div><strong>@L["Tenant.Name"]:</strong> @_form.TenantName</div>
-                }
-                else
-                {
-                    <div><strong>@L["Billing.Client"]:</strong> @_form.ClientName</div>
-                    <div><strong>@L["Billing.Case"]:</strong> @_form.CaseNumber</div>
-                }
-            </div>
+            @* Keep case information on case-linked bills, but do not repeat the
+               landlord / tenant summary strip on tenant bills and leases. *@
+            @if (!_form.TenantId.HasValue &&
+                 (!string.IsNullOrWhiteSpace(_form.ClientName) ||
+                  !string.IsNullOrWhiteSpace(_form.CaseNumber)))
+            {
+                <div class="bill-case-bar">
+                    @if (!string.IsNullOrWhiteSpace(_form.ClientName))
+                    { <div><strong>@L["Billing.Client"]:</strong> @_form.ClientName</div> }
+                    @if (!string.IsNullOrWhiteSpace(_form.CaseNumber))
+                    { <div><strong>@L["Billing.Case"]:</strong> @_form.CaseNumber</div> }
+                </div>
+            }
             @if (Template is not null)
             {
                 <div class="bill-fields">
@@ -111,6 +122,8 @@ else if (_form is not null)
     private bool _confirmEmail;
     private string? _error;
     private bool IsStaff => Auth.IsAdmin || Auth.IsInRole("Lawyer");
+    private bool HasPortalRecipient => _form is not null &&
+        (_form.CaseId != Guid.Empty || _form.RecipientUserId.HasValue || _form.TenantId.HasValue);
     private string BackUrl => _form?.TenantId is { } tid
         ? (IsStaff ? $"/tenants/{tid}" : "/my-rentals")
         : "/billing";

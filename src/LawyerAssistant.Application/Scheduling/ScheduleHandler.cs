@@ -34,7 +34,7 @@ public class ScheduleHandler(IAppDbContext db, ICurrentUser user)
             .Where(e => e.CaseId != null && caseIds.Contains(e.CaseId.Value)
                 && e.StartUtc < toUtc && e.EndUtc >= fromUtc)
             .Select(e => new ScheduleItemDto(e.Id, e.CaseId!.Value, e.Case!.CaseNumber, e.Case.Title,
-                e.Title, e.StartUtc, e.EndUtc, e.Type.ToString(), false, e.Description))
+                e.Title, e.StartUtc, e.EndUtc, e.Type.ToString(), false, e.Description, e.AttendedAtUtc))
             .ToListAsync(ct);
 
         return deadlines.Concat(notes).Concat(events)
@@ -106,6 +106,48 @@ public class ScheduleHandler(IAppDbContext db, ICurrentUser user)
         }
         else throw new BadRequestException("Unsupported scheduling item.");
         await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<HearingDetailsDto> GetHearingAsync(Guid id, CancellationToken ct)
+    {
+        EnsureStaff();
+        var hearing = await db.CalendarEvents.AsNoTracking()
+            .Where(e => e.Id == id && e.Type == CalendarEventType.Hearing && e.CaseId != null)
+            .Select(e => new { e.Id, e.CaseId, e.Case!.CaseNumber, CaseTitle = e.Case.Title,
+                e.Title, e.StartUtc, e.EndUtc, e.AttendedAtUtc }).FirstOrDefaultAsync(ct)
+            ?? throw new NotFoundException("Hearing not found.");
+        await CaseAccess.GetAccessibleAsync(db, user, hearing.CaseId!.Value, ct);
+        return new HearingDetailsDto(hearing.Id, hearing.CaseId.Value,
+            hearing.CaseNumber, hearing.CaseTitle, hearing.Title, hearing.StartUtc, hearing.EndUtc, hearing.AttendedAtUtc);
+    }
+
+    public async Task<Guid> AttendAndScheduleAsync(Guid id, HearingFollowUpRequest req, CancellationToken ct)
+    {
+        EnsureStaff();
+        var hearing = await db.CalendarEvents.FirstOrDefaultAsync(e => e.Id == id &&
+            e.Type == CalendarEventType.Hearing && e.CaseId != null, ct)
+            ?? throw new NotFoundException("Hearing not found.");
+        await CaseAccess.GetAccessibleAsync(db, user, hearing.CaseId!.Value, ct);
+        if (hearing.AttendedAtUtc.HasValue)
+            throw new ConflictException("Attendance was already recorded for this hearing.");
+        if (hearing.StartUtc > DateTime.UtcNow)
+            throw new BadRequestException("Future hearings cannot be marked attended.");
+        if (string.IsNullOrWhiteSpace(req.Title) || req.Title.Length > 300 ||
+            req.Notes?.Length > 4000 || req.NextStartUtc.Kind != DateTimeKind.Utc ||
+            req.NextEndUtc.Kind != DateTimeKind.Utc || req.NextStartUtc <= DateTime.UtcNow ||
+            req.NextEndUtc <= req.NextStartUtc || req.NextEndUtc - req.NextStartUtc > TimeSpan.FromDays(1))
+            throw new BadRequestException("Choose a valid future date/time and a hearing title.");
+        var next = new CalendarEvent
+        {
+            CaseId = hearing.CaseId, Title = req.Title.Trim(), Type = CalendarEventType.Hearing,
+            Description = req.Notes?.Trim(), StartUtc = req.NextStartUtc, EndUtc = req.NextEndUtc
+        };
+        hearing.AttendedAtUtc = DateTime.UtcNow;
+        hearing.AttendedByUserId = user.UserId;
+        db.CalendarEvents.Add(next);
+        // Both changes are saved in one EF transaction.
+        await db.SaveChangesAsync(ct);
+        return next.Id;
     }
 
     private void EnsureStaff()

@@ -9,6 +9,7 @@
 <div class="d-flex align-center justify-space-between mb-4 flex-wrap">
     <MudText Typo="Typo.h4" Class="page-title">@L["Nav.Calendar"]</MudText>
     <div class="d-flex align-center">
+        <MudButton Variant="Variant.Outlined" OnClick="GoTodayAsync" Class="me-2">@(L.IsRtl ? "اليوم" : "Today")</MudButton>
         <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" OnClick="PreviousMonthAsync" />
         <MudText Typo="Typo.h6" Class="mx-3">@_month.ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo(L.IsRtl ? "ar-JO" : "en-US"))</MudText>
         <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" OnClick="NextMonthAsync" />
@@ -22,6 +23,33 @@
 @if (_loading)
 {
     <MudProgressLinear Indeterminate="true" Color="Color.Secondary" Class="mb-3" />
+}
+@if (IsStaff)
+{
+    <MudPaper Class="pa-4 mb-4" Elevation="1">
+        <MudText Typo="Typo.h6" Class="mb-3">@(L.IsRtl ? "جلسات اليوم" : "Today's court hearings") — @JordanToday.ToString("yyyy-MM-dd")</MudText>
+        @if (!TodayHearings.Any())
+        {
+            <MudText Color="Color.Secondary">@(L.IsRtl ? "لا توجد جلسات مسجلة لهذا اليوم" : "No hearings scheduled for today.")</MudText>
+        }
+        @foreach (var item in TodayHearings)
+        {
+            <div class="d-flex align-center flex-wrap gap-3 mb-3">
+                <MudText>@JordanTime(item.StartsAtUtc).ToString("HH:mm") — <b>@item.CaseNumber</b> · @item.CaseTitle</MudText>
+                <MudSpacer />
+                @if (item.AttendedAtUtc is not null)
+                {
+                    <MudChip T="string" Color="Color.Success" Size="Size.Small">@(L.IsRtl ? "تم الحضور" : "Attended")</MudChip>
+                }
+                else if (item.StartsAtUtc <= DateTime.UtcNow)
+                {
+                    <MudButton Href="@($"/calendar/hearings/{item.Id}/follow-up")" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small">
+                        @(L.IsRtl ? "حضرت / جدولة الجلسة التالية" : "Attended / Schedule next hearing")
+                    </MudButton>
+                }
+            </div>
+        }
+    </MudPaper>
 }
 <MudGrid Spacing="3">
     <MudItem xs="12" lg="8">
@@ -68,6 +96,16 @@
                     @if (item.EndsAtUtc is not null)
                     {
                         <MudText Typo="Typo.caption" Class="d-block">@item.StartsAtUtc.ToString("HH:mm") - @item.EndsAtUtc.Value.ToString("HH:mm") UTC</MudText>
+                    }
+                    @if (item.Kind == "Hearing" && item.AttendedAtUtc is not null)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Success">@(L.IsRtl ? "تم الحضور" : "Attended")</MudChip>
+                    }
+                    @if (IsStaff && item.Kind == "Hearing" && item.AttendedAtUtc is null && item.StartsAtUtc <= DateTime.UtcNow)
+                    {
+                        <MudButton Href="@($"/calendar/hearings/{item.Id}/follow-up")" Size="Size.Small">
+                            @(L.IsRtl ? "حضرت / جدولة التالي" : "Attended / Schedule next")
+                        </MudButton>
                     }
                     @if (item.IsCompleted)
                     {
@@ -119,20 +157,26 @@
 </MudGrid>
 
 @code {
+    private static readonly TimeZoneInfo JordanZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Amman");
+    private static DateTime JordanTime(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(
+        DateTime.SpecifyKind(utc, DateTimeKind.Utc), JordanZone);
+    private static DateTime JordanToday => JordanTime(DateTime.UtcNow).Date;
+    private IEnumerable<ScheduleItemDto> TodayHearings => _items.Where(x =>
+        x.Kind == "Hearing" && JordanTime(x.StartsAtUtc).Date == JordanToday).OrderBy(x => x.StartsAtUtc);
     private string StartTimeLabel => $"{L["Schedule.StartTime"]} (UTC)";
     private string EndTimeLabel => $"{L["Schedule.EndTime"]} (UTC)";
 
     [SupplyParameterFromQuery(Name = "case")] public Guid? SelectedCase { get; set; }
 
-    private DateTime _month = new(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
-    private DateTime _selectedDate = DateTime.UtcNow.Date;
+    private DateTime _month = new(JordanToday.Year, JordanToday.Month, 1);
+    private DateTime _selectedDate = JordanToday;
     private List<ScheduleItemDto> _items = new();
     private List<CaseListItemDto> _cases = new();
     private Guid _caseId;
     private string _kind = "Deadline";
     private string _title = "";
     private string _description = "";
-    private DateTime? _date = DateTime.UtcNow.Date;
+    private DateTime? _date = JordanToday;
     private TimeSpan? _startTime = new(9, 0, 0);
     private TimeSpan? _endTime = new(10, 0, 0);
     private string? _error;
@@ -151,7 +195,7 @@
         }
     }
     private List<ScheduleItemDto> ItemsOn(DateTime day) =>
-        _items.Where(i => i.StartsAtUtc.Date == day.Date).ToList();
+        _items.Where(i => JordanTime(i.StartsAtUtc).Date == day.Date).ToList();
 
     protected override async Task OnInitializedAsync()
     {
@@ -164,14 +208,15 @@
     private async Task LoadAsync()
     {
         _loading = true; _error = null;
-        var from = DateTime.SpecifyKind(MonthCells.First(), DateTimeKind.Utc);
-        var to = DateTime.SpecifyKind(MonthCells.Last().AddDays(1), DateTimeKind.Utc);
+        var from = DateTime.SpecifyKind(MonthCells.First().AddDays(-1), DateTimeKind.Utc);
+        var to = DateTime.SpecifyKind(MonthCells.Last().AddDays(2), DateTimeKind.Utc);
         var result = await Api.GetAsync<List<ScheduleItemDto>>(
             $"api/scheduling?from={Uri.EscapeDataString(from.ToString("O"))}&to={Uri.EscapeDataString(to.ToString("O"))}");
         if (result.Ok) _items = result.Value ?? new();
         else _error = result.Error ?? L["Common.Error"];
         _loading = false;
     }
+    private async Task GoTodayAsync() { _month = new DateTime(JordanToday.Year, JordanToday.Month, 1); SelectDay(JordanToday); await LoadAsync(); }
     private async Task PreviousMonthAsync() { _month = _month.AddMonths(-1); await LoadAsync(); }
     private async Task NextMonthAsync() { _month = _month.AddMonths(1); await LoadAsync(); }
     private void SelectDay(DateTime day) { _selectedDate = day; _date = day; }
