@@ -33,6 +33,11 @@ else if (_tenant is not null)
                 <MudText>@(L.IsRtl ? "تكرار الإصدار" : "Billing interval"): @_tenant.BillingEveryMonths @(L.IsRtl ? "شهر" : "months")</MudText>
                 <MudText>@(L.IsRtl ? "الإصدار القادم" : "Next issue"): @(_tenant.NextBillingDate?.ToString("yyyy-MM-dd") ?? "—")</MudText>
                 <MudText>@(L.IsRtl ? "إصدار تلقائي" : "Automatic issuance"): @(_tenant.AutoBillingEnabled ? (L.IsRtl ? "مفعّل" : "Enabled") : (L.IsRtl ? "متوقف" : "Disabled"))</MudText>
+                <MudText Typo="Typo.h6" Class="mt-2">@(L.IsRtl ? "إجمالي المبلغ المتبقي" : "Total outstanding"): @_tenant.OutstandingAmountJod.ToString("N2") JOD</MudText>
+                @if (_tenant.UnappliedCreditJod > 0)
+                {
+                    <MudText Color="Color.Info">@(L.IsRtl ? "رصيد دائن" : "Unapplied credit"): @_tenant.UnappliedCreditJod.ToString("N2") JOD</MudText>
+                }
                 <MudText Color="@(_tenant.OverdueBillCount > 0 ? Color.Error : Color.Success)" Typo="Typo.h6" Class="mt-2">
                     @(L.IsRtl ? "المبلغ المتأخر" : "Overdue amount"): @_tenant.OverdueAmountJod.ToString("N2") JOD
                     (@_tenant.OverdueBillCount)
@@ -56,43 +61,22 @@ else if (_tenant is not null)
         <MudItem xs="12" md="7">
             <MudPaper Class="pa-4">
                 <div class="d-flex align-center flex-wrap gap-2 mb-3">
-                    <MudText Typo="Typo.h6">@L["Tenant.Leases"]</MudText>
-                    <MudSpacer />
-                    <MudButton Size="Size.Small" Href="@($"/tenants/{Id}/lease/new")"
-                               Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">@L["Tenant.NewLease"]</MudButton>
-                </div>
-                <MudTable Items="LeaseForms" Dense="true" Hover="true">
-                    <HeaderContent>
-                        <MudTh>@L["Billing.Number"]</MudTh><MudTh>@L["Tenant.Lessor"]</MudTh>
-                        <MudTh>@L["Billing.Status"]</MudTh><MudTh>@L["Common.Actions"]</MudTh>
-                    </HeaderContent>
-                    <RowTemplate>
-                        <MudTd><MudLink Href="@($"/billing/{context.Id}")">@context.Number</MudLink></MudTd>
-                        <MudTd>@context.ClientName</MudTd>
-                        <MudTd>@(context.Published ? (context.TenantId.HasValue ? L["Tenant.Published"] : L["Billing.Published"]) : L["Billing.Draft"])</MudTd>
-                        <MudTd>
-                            <MudButton Size="Size.Small" Href="@($"/billing/{context.Id}")" Variant="Variant.Text">@L["Billing.View"]</MudButton>
-                            @if (context.CanDelete)
-                            {
-                                <MudIconButton Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Filled.Delete" OnClick="@(() => DeleteFormAsync(context))" />
-                            }
-                        </MudTd>
-                    </RowTemplate>
-                    <NoRecordsContent><MudText Class="pa-3">@L["Tenant.NoForms"]</MudText></NoRecordsContent>
-                </MudTable>
-                <MudDivider Class="my-4" />
-                <div class="d-flex align-center flex-wrap gap-2 mb-3">
                     <MudText Typo="Typo.h6">@L["Tenant.OtherBills"]</MudText>
                     <MudSpacer />
                     <MudButton Href="@($"/tenants/{Id}/billing/new")" Size="Size.Small" Variant="Variant.Outlined"
                                StartIcon="@Icons.Material.Filled.Add">@L["Tenant.NewBill"]</MudButton>
                 </div>
+                <MudText Typo="Typo.caption" Class="mb-2">
+                    @(L.IsRtl ? "أنشئ سند قبض بالمبلغ المستلم ثم انشره ليُخصم من أقدم الفواتير غير المسددة."
+                        : "Create and publish a Cash Receipt for the amount received; it will reduce the oldest outstanding invoices.")
+                </MudText>
                 <MudTable Items="OtherForms" Dense="true" Hover="true">
                     <HeaderContent>
                         <MudTh>@L["Billing.Number"]</MudTh>
                         <MudTh>@(L.IsRtl ? "تاريخ الفاتورة" : "Bill date")</MudTh>
                         <MudTh>@(L.IsRtl ? "تاريخ الاستحقاق" : "Due date")</MudTh>
                         <MudTh>@(L.IsRtl ? "المبلغ (د.أ)" : "Amount (JOD)")</MudTh>
+                        <MudTh>@(L.IsRtl ? "المتبقي (د.أ)" : "Remaining (JOD)")</MudTh>
                         <MudTh>@(L.IsRtl ? "حالة الدفع" : "Payment")</MudTh>
                         <MudTh>@L["Common.Actions"]</MudTh>
                     </HeaderContent>
@@ -101,16 +85,32 @@ else if (_tenant is not null)
                         <MudTd>@context.CreatedAtUtc.ToString("yyyy-MM-dd")</MudTd>
                         <MudTd>@(context.DueDate?.ToString("yyyy-MM-dd") ?? "—")</MudTd>
                         <MudTd>@(context.AmountJod?.ToString("N2") ?? "—")</MudTd>
+                        <MudTd>@(context.RemainingAmountJod?.ToString("N2") ?? "—")</MudTd>
                         <MudTd>
                             <MudChip T="string" Size="Size.Small" Color="@(context.IsPaid ? Color.Success : context.IsOverdue ? Color.Error : Color.Default)">@PaymentLabel(context)</MudChip>
                         </MudTd>
                         <MudTd>
                             <MudButton Href="@($"/billing/{context.Id}")" Size="Size.Small" Variant="Variant.Text">@L["Billing.View"]</MudButton>
-                            @if (context.Published && context.TemplateKey is "Invoice" or "CashReceipt" or "PaymentVoucher")
+                            @if (context.Published && (context.TemplateKey is "Invoice" or "CashReceipt" or "PaymentVoucher") &&
+                                !context.AppliesToTenantBalance &&
+                                !(context.TemplateKey == "Invoice" && context.AppliedAmountJod > 0))
                             {
                                 <MudButton Size="Size.Small" Disabled="_busy" OnClick="@(() => SetPaidAsync(context, !context.IsPaid))">
                                     @(context.IsPaid ? (L.IsRtl ? "إلغاء الدفع" : "Unmark paid") : (L.IsRtl ? "تم الدفع" : "Mark paid"))
                                 </MudButton>
+                            }
+                            @if (context.Published && context.TemplateKey == "CashReceipt" &&
+                                !context.AppliesToTenantBalance && context.AmountJod > 0)
+                            {
+                                <MudButton Size="Size.Small" Disabled="_busy" OnClick="@(() => ApplyReceiptAsync(context))">
+                                    @(L.IsRtl ? "احتساب السند من الرصيد" : "Apply receipt to balance")
+                                </MudButton>
+                            }
+                            @if (context.AppliesToTenantBalance && context.Published)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Success">
+                                    @(L.IsRtl ? "تم خصم السند" : "Payment applied")
+                                </MudChip>
                             }
                             @if (context.IsPaid && context.TenantId.HasValue && _tenant.SmsOptIn && _tenant.PortalLinked && context.SmsNotifiedAtUtc is null)
                             {
@@ -134,9 +134,11 @@ else if (_tenant is not null)
     private TenantDto? _tenant;
     private TenantInvitationResponse? _invitation;
     private List<BillingFormDto> _forms = new();
-    private IEnumerable<BillingFormDto> LeaseForms => _forms.Where(f => f.TemplateKey == "LeaseAgreement");
     private IEnumerable<BillingFormDto> OtherForms => _forms.Where(f => f.TemplateKey != "LeaseAgreement");
     private string PaymentLabel(BillingFormDto f) => !f.Published ? (L.IsRtl ? "مسودة" : "Draft") :
+        f.AppliesToTenantBalance && f.TemplateKey == "CashReceipt" ? (L.IsRtl ? "مستلم" : "Received") :
+        f.TemplateKey == "Invoice" && f.RemainingAmountJod is > 0 && f.AppliedAmountJod is > 0 ?
+            (L.IsRtl ? "مدفوع جزئياً" : "Partially paid") :
         f.TemplateKey is not ("Invoice" or "CashReceipt" or "PaymentVoucher") ? "—" :
         f.IsPaid ? (L.IsRtl ? "مدفوع" : "Paid") :
         f.IsOverdue ? (L.IsRtl ? "متأخر" : "Overdue") :
@@ -147,6 +149,23 @@ else if (_tenant is not null)
         var r = await Api.PostAsync($"api/billing/{f.Id}/payment", new { Paid = paid });
         if (r.Ok) await LoadAsync(); else Snackbar.Add(r.Error ?? L["Common.Error"], Severity.Error);
         _busy = false;
+    }
+    private async Task ApplyReceiptAsync(BillingFormDto f)
+    {
+        var yes = await Dialogs.ShowMessageBoxAsync(
+            L.IsRtl ? "تأكيد الدفعة" : "Confirm payment",
+            L.IsRtl ? "هل تريد خصم هذا السند من فواتير المستأجر الأقدم غير المسددة؟" :
+                "Apply this existing cash receipt to the tenant's oldest unpaid invoices?",
+            yesText: L.IsRtl ? "تطبيق" : "Apply", cancelText: L["Common.Cancel"]);
+        if (yes != true) return;
+        _busy = true;
+        try
+        {
+            var result = await Api.PostAsync($"api/billing/{f.Id}/apply-to-tenant-balance", new { });
+            if (result.Ok) { Snackbar.Add(L["Common.Saved"], Severity.Success); await LoadAsync(); }
+            else Snackbar.Add(result.Error ?? L["Common.Error"], Severity.Error);
+        }
+        finally { _busy = false; }
     }
     private async Task SendSmsAsync(BillingFormDto f)
     {
@@ -184,7 +203,11 @@ else if (_tenant is not null)
     }
     private async Task DeleteFormAsync(BillingFormDto f)
     {
-        var yes = await Dialogs.ShowMessageBoxAsync(L["Common.ConfirmDelete"], L["Billing.DeleteConfirm"],
+        var warning = f.AppliesToTenantBalance
+            ? (L.IsRtl ? "حذف هذا السند يلغي خصمه من رصيد المستأجر. هل تريد المتابعة؟"
+                : "Deleting this cash receipt reverses its credit and increases the tenant's balance. Continue?")
+            : L["Billing.DeleteConfirm"];
+        var yes = await Dialogs.ShowMessageBoxAsync(L["Common.ConfirmDelete"], warning,
             yesText: L["Common.Delete"], cancelText: L["Common.Cancel"]);
         if (yes != true) return;
         _busy = true;
@@ -195,6 +218,7 @@ else if (_tenant is not null)
             {
                 _forms.RemoveAll(x => x.Id == f.Id);
                 Snackbar.Add(L["Common.Deleted"], Severity.Success);
+                await LoadAsync();
             }
             else Snackbar.Add(r.Error ?? L["Common.Error"], Severity.Error);
         }

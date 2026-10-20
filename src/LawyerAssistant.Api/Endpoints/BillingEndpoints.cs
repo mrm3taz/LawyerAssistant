@@ -36,6 +36,7 @@ public static class BillingEndpoints
         staff.MapPost("/{id:guid}/email", EmailAsync);
         staff.MapDelete("/{id:guid}", DeleteAsync);
         staff.MapPost("/{id:guid}/payment", SetPaymentAsync);
+        staff.MapPost("/{id:guid}/apply-to-tenant-balance", ApplyReceiptAsync);
         staff.MapPost("/{id:guid}/paid-sms", SendPaymentSmsAsync);
     }
 
@@ -67,13 +68,17 @@ public static class BillingEndpoints
         var query = VisibleForms(db, user).AsNoTracking();
         if (tenantId.HasValue) query = query.Where(f => f.TenantId == tenantId);
         var forms = await WithParticipants(query).OrderByDescending(f => f.CreatedAtUtc).Take(300).ToListAsync(ct);
-        return Results.Ok(forms.Select(f => ToDto(f, user)).ToList());
+        var ledger = await TenantPaymentLedger.LoadAsync(db,
+            forms.Where(f => f.TenantId.HasValue).Select(f => f.TenantId!.Value), ct);
+        return Results.Ok(forms.Select(f => ToDto(f, user, LedgerBalance(f, ledger))).ToList());
     }
 
     private static async Task<IResult> GetAsync(Guid id, AppDbContext db, ICurrentUser user, CancellationToken ct)
     {
         var form = await AuthorizedAsync(id, db, user, false, ct);
-        return Results.Ok(ToDto(form, user));
+        var ledger = await TenantPaymentLedger.LoadAsync(db,
+            form.TenantId.HasValue ? new[] { form.TenantId.Value } : Array.Empty<Guid>(), ct);
+        return Results.Ok(ToDto(form, user, LedgerBalance(form, ledger)));
     }
 
     private static async Task<IResult> RecipientsAsync(string? email, AppDbContext db, ICurrentUser user, CancellationToken ct)
@@ -207,6 +212,7 @@ public static class BillingEndpoints
             LawyerUserId = userId, TemplateKey = template.Key,
             Number = await BillingNumbering.NextAsync(db, template.Prefix, issuedOn, ct),
             AmountJod = MoneyField(req.Fields), DueDate = DateField(req.Fields),
+            AppliesToTenantBalance = tenant is not null && template.Key == "CashReceipt",
             FieldsJson = JsonSerializer.Serialize(req.Fields, Json),
             BrandingJson = JsonSerializer.Serialize(ParseProfile(profile?.SettingsJson), Json)
         };
@@ -288,6 +294,14 @@ public static class BillingEndpoints
         // must still have safe length/type; otherwise the document is rejected.
         if (Validate(request, required: false) is null)
             return Results.BadRequest(new { error = "Some entered values have invalid formats." });
+        if (form.AppliesToTenantBalance)
+        {
+            if (form.AmountJod is null or <= 0)
+                return Results.BadRequest(new { error = "A rent payment receipt needs a positive amount in JOD." });
+            // Publishing a cash receipt confirms the money was received.
+            form.PaidAtUtc = DateTime.UtcNow;
+            form.PaidByUserId = user.UserId;
+        }
         form.PublishedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
@@ -383,6 +397,23 @@ public static class BillingEndpoints
 
     private sealed record PaymentChangeRequest(bool Paid);
 
+    private static async Task<IResult> ApplyReceiptAsync(Guid id, AppDbContext db,
+        ICurrentUser user, CancellationToken ct)
+    {
+        // Historical receipts do not silently affect balances: staff chooses explicitly.
+        var form = await AuthorizedAsync(id, db, user, true, ct);
+        if (form.TenantId is null || form.TemplateKey != "CashReceipt" ||
+            !form.PublishedAtUtc.HasValue || form.AmountJod is null or <= 0)
+            return Results.BadRequest(new { error = "Choose a published tenant cash receipt with a positive amount." });
+        if (form.AppliesToTenantBalance)
+            return Results.Conflict(new { error = "This receipt already applies to the tenant balance." });
+        form.AppliesToTenantBalance = true;
+        form.PaidAtUtc ??= DateTime.UtcNow;
+        form.PaidByUserId ??= user.UserId;
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
     private static async Task<IResult> SetPaymentAsync(Guid id, PaymentChangeRequest request, AppDbContext db,
         ICurrentUser user, CancellationToken ct)
     {
@@ -391,6 +422,16 @@ public static class BillingEndpoints
             return Results.BadRequest(new { error = "Payment tracking is for monetary billing forms only." });
         if (!form.PublishedAtUtc.HasValue)
             return Results.BadRequest(new { error = "Publish the bill before changing its payment state." });
+        if (form.AppliesToTenantBalance)
+            return Results.Conflict(new { error = "This receipt is already linked to the tenant balance. Delete an incorrect receipt to reverse its credit." });
+        if (request.Paid && form.TemplateKey == "Invoice" && form.TenantId.HasValue)
+        {
+            var ledger = await TenantPaymentLedger.LoadAsync(db, new[] { form.TenantId.Value }, ct);
+            if (ledger.TryGetValue(form.TenantId.Value, out var balance) &&
+                balance.RemainingByInvoice.TryGetValue(form.Id, out var remaining) &&
+                remaining < Math.Max(0m, form.AmountJod ?? 0m))
+                return Results.Conflict(new { error = "This invoice already has receipt payments. Record the remaining payment using a new Cash Receipt instead of marking the whole invoice paid." });
+        }
         // An explicit staff action. This does not automatically send messages.
         form.PaidAtUtc = request.Paid ? form.PaidAtUtc ?? DateTime.UtcNow : null;
         form.PaidByUserId = request.Paid ? user.UserId : null;
@@ -403,7 +444,17 @@ public static class BillingEndpoints
         IConfiguration cfg, IHttpClientFactory factory, CancellationToken ct)
     {
         var form = await AuthorizedAsync(id, db, user, true, ct);
-        if (!form.PaidAtUtc.HasValue || !form.TenantId.HasValue || form.Tenant is null)
+        if (!form.TenantId.HasValue || form.Tenant is null)
+            return Results.BadRequest(new { error = "A paid tenant bill is required." });
+        var paymentRecorded = form.PaidAtUtc.HasValue;
+        if (!paymentRecorded && form.TemplateKey == "Invoice" && form.AmountJod > 0)
+        {
+            var ledger = await TenantPaymentLedger.LoadAsync(db, new[] { form.TenantId.Value }, ct);
+            paymentRecorded = form.PublishedAtUtc.HasValue &&
+                ledger.TryGetValue(form.TenantId.Value, out var balance) &&
+                balance.RemainingByInvoice.TryGetValue(form.Id, out var remaining) && remaining == 0m;
+        }
+        if (!paymentRecorded)
             return Results.BadRequest(new { error = "A paid tenant bill is required." });
         if (!form.Tenant.SmsOptIn || form.Tenant.PortalUserId is null)
             return Results.BadRequest(new { error = "Tenant consent and linked portal account are required." });
@@ -478,7 +529,12 @@ public static class BillingEndpoints
         try { return JsonSerializer.Deserialize<Dictionary<string, string>>(json ?? "{}", Json) ?? new(); }
         catch (JsonException) { return new(); }
     }
-    private static BillingFormDto ToDto(BillingForm f, ICurrentUser user) => new()
+    private static TenantPaymentLedger.Balance? LedgerBalance(BillingForm f,
+        Dictionary<Guid, TenantPaymentLedger.Balance> ledgers) =>
+        f.TenantId.HasValue && ledgers.TryGetValue(f.TenantId.Value, out var balance) ? balance : null;
+
+    private static BillingFormDto ToDto(BillingForm f, ICurrentUser user,
+        TenantPaymentLedger.Balance? ledger) => new()
     {
         Id = f.Id, CaseId = f.CaseId ?? Guid.Empty, CaseNumber = f.Case?.CaseNumber ?? "",
         ClientName = f.TenantId.HasValue ? f.LessorClient?.FullName ?? "" : f.Case?.Client.FullName ?? f.RecipientName ?? "",
@@ -486,8 +542,18 @@ public static class BillingEndpoints
         RecipientUserId = f.RecipientUserId,
         Number = f.Number, TemplateKey = f.TemplateKey,
         AmountJod = f.AmountJod, DueDate = f.DueDate, BillingPeriodStart = f.BillingPeriodStart,
+        AppliesToTenantBalance = f.AppliesToTenantBalance,
+        RemainingAmountJod = f.TemplateKey == "Invoice" && f.TenantId.HasValue &&
+            f.PublishedAtUtc.HasValue && ledger?.RemainingByInvoice.ContainsKey(f.Id) == true
+            ? ledger.RemainingByInvoice[f.Id] : null,
+        AppliedAmountJod = f.TemplateKey == "Invoice" && f.TenantId.HasValue &&
+            f.PublishedAtUtc.HasValue && ledger?.RemainingByInvoice.ContainsKey(f.Id) == true &&
+            f.PaidAtUtc is null ? Math.Max(0m, f.AmountJod ?? 0m) - ledger.RemainingByInvoice[f.Id] : null,
         PaidAtUtc = f.PaidAtUtc, SmsNotifiedAtUtc = f.SmsNotifiedAtUtc,
-        IsOverdue = f.PublishedAtUtc.HasValue && !f.PaidAtUtc.HasValue && f.AmountJod > 0 &&
+        IsOverdue = f.PublishedAtUtc.HasValue && f.TemplateKey == "Invoice" &&
+            (f.TenantId.HasValue ?
+                ledger?.RemainingByInvoice.GetValueOrDefault(f.Id) > 0 :
+                !f.PaidAtUtc.HasValue && f.AmountJod > 0) &&
             f.DueDate.HasValue && f.DueDate.Value < BillingNumbering.JordanToday(),
         CanDelete = user.IsStaff() && (user.IsAdmin || f.LawyerUserId == user.UserId), Fields = ParseFields(f.FieldsJson),
         Branding = ParseProfile(f.BrandingJson), Published = f.PublishedAtUtc is not null,

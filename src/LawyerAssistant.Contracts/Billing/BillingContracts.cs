@@ -90,10 +90,16 @@ public sealed class BillingFormDto
     public string ClientName { get; set; } = "";
     public string Number { get; set; } = "";
     public decimal? AmountJod { get; set; }
+    // For tenant invoices: current balance after applying receipts oldest-first.
+    // Null for documents that aren't rent invoices.
+    public decimal? RemainingAmountJod { get; set; }
+    public decimal? AppliedAmountJod { get; set; }
+    public bool AppliesToTenantBalance { get; set; }
     public DateOnly? DueDate { get; set; }
     public DateOnly? BillingPeriodStart { get; set; }
     public DateTime? PaidAtUtc { get; set; }
-    public bool IsPaid => PaidAtUtc is not null;
+    public bool IsPaid => PaidAtUtc is not null ||
+        (TemplateKey == "Invoice" && Published && RemainingAmountJod == 0 && AmountJod > 0);
     public bool IsOverdue { get; set; }
     public DateTime? SmsNotifiedAtUtc { get; set; }
     public string TemplateKey { get; set; } = "";

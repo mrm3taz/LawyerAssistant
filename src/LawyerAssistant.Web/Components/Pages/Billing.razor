@@ -35,6 +35,7 @@
             <MudTh>@(L.IsRtl ? "تاريخ" : "Bill date")</MudTh>
             <MudTh>@(L.IsRtl ? "استحقاق" : "Due")</MudTh>
             <MudTh>@(L.IsRtl ? "المبلغ" : "Amount (JOD)")</MudTh>
+            <MudTh>@(L.IsRtl ? "المتبقي" : "Remaining")</MudTh>
             <MudTh>@(L.IsRtl ? "حالة الدفع" : "Payment")</MudTh>
             <MudTh>@L["Billing.Status"]</MudTh>
             <MudTh>@L["Billing.Actions"]</MudTh>
@@ -47,7 +48,13 @@
             <MudTd>@context.CreatedAtUtc.ToString("yyyy-MM-dd")</MudTd>
             <MudTd>@(context.DueDate?.ToString("yyyy-MM-dd") ?? "—")</MudTd>
             <MudTd>@(context.AmountJod?.ToString("N2") ?? "—")</MudTd>
-            <MudTd>@(context.IsPaid ? (L.IsRtl ? "مدفوع" : "Paid") : context.IsOverdue ? (L.IsRtl ? "متأخر" : "Overdue") : "—")</MudTd>
+            <MudTd>@(context.RemainingAmountJod?.ToString("N2") ?? "—")</MudTd>
+            <MudTd>@(context.AppliesToTenantBalance && context.Published ?
+                (L.IsRtl ? "سند قبض محتسب" : "Receipt applied") :
+                context.TemplateKey == "Invoice" && context.AppliedAmountJod > 0 && context.RemainingAmountJod > 0 ?
+                (L.IsRtl ? "مدفوع جزئياً" : "Partially paid") :
+                context.IsPaid ? (L.IsRtl ? "مدفوع" : "Paid") :
+                context.IsOverdue ? (L.IsRtl ? "متأخر" : "Overdue") : "—")</MudTd>
             <MudTd>@(context.Published ? (context.TenantId.HasValue ? L["Tenant.Published"] : L["Billing.Published"]) : L["Billing.Draft"])</MudTd>
             <MudTd>
                 <MudButton Href="@($"/billing/{context.Id}")" Size="Size.Small" Variant="Variant.Text">@L["Billing.View"]</MudButton>

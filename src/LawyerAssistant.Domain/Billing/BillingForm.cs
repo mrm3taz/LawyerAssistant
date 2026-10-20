@@ -21,6 +21,9 @@ public sealed class BillingForm : AuditableEntity
     public string? RecipientName { get; set; }
     public Guid LawyerUserId { get; set; }
     public string Number { get; set; } = "";
+    // Only new, published tenant cash receipts are linked to the rent ledger.
+    // Historical receipts default to false and require a deliberate staff action.
+    public bool AppliesToTenantBalance { get; set; }
     public decimal? AmountJod { get; set; }
     public DateOnly? DueDate { get; set; }
     public DateOnly? BillingPeriodStart { get; set; }

@@ -65,6 +65,7 @@ namespace LawyerAssistant.Infrastructure.Migrations
                     b.Property<Guid?>("LessorClientId").HasColumnType("uuid");
                     b.Property<Guid?>("RecipientUserId").HasColumnType("uuid");
                     b.Property<string>("RecipientName").HasMaxLength(256).HasColumnType("character varying(256)");
+                    b.Property<bool>("AppliesToTenantBalance").HasColumnType("boolean");
                     b.Property<decimal?>("AmountJod").HasPrecision(14, 2).HasColumnType("numeric(14,2)");
                     b.Property<DateOnly?>("DueDate").HasColumnType("date");
                     b.Property<DateOnly?>("BillingPeriodStart").HasColumnType("date");

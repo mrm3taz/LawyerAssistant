@@ -46,19 +46,15 @@ public static class TenantEndpoints
 
     private static async Task ApplyOverdueAsync(List<TenantDto> dtos, AppDbContext db, CancellationToken ct)
     {
-        var ids = dtos.Select(t => t.Id).ToList();
-        var today = BillingNumbering.JordanToday();
-        var amounts = await db.BillingForms.AsNoTracking()
-            .Where(b => b.TenantId.HasValue && ids.Contains(b.TenantId.Value) &&
-                b.PublishedAtUtc != null && b.PaidAtUtc == null && b.AmountJod > 0 &&
-                b.DueDate.HasValue && b.DueDate.Value < today)
-            .GroupBy(b => b.TenantId!.Value)
-            .Select(g => new { Id = g.Key, Total = g.Sum(b => b.AmountJod ?? 0m), Count = g.Count() })
-            .ToListAsync(ct);
-        var map = amounts.ToDictionary(x => x.Id);
+        var ledger = await TenantPaymentLedger.LoadAsync(db, dtos.Select(t => t.Id), ct);
         foreach (var dto in dtos)
-            if (map.TryGetValue(dto.Id, out var row))
-            { dto.OverdueAmountJod = row.Total; dto.OverdueBillCount = row.Count; }
+        {
+            if (!ledger.TryGetValue(dto.Id, out var balance)) continue;
+            dto.OutstandingAmountJod = balance.Outstanding;
+            dto.UnappliedCreditJod = balance.Credit;
+            dto.OverdueAmountJod = balance.Overdue;
+            dto.OverdueBillCount = balance.OverdueCount;
+        }
     }
     private static async Task<IResult> ListAsync(AppDbContext db, ICurrentUser user, CancellationToken ct)
     {

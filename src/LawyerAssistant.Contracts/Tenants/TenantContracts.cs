@@ -15,6 +15,8 @@ public sealed class TenantDto
     public DateOnly? NextBillingDate { get; set; }
     public bool AutoBillingEnabled { get; set; }
     public bool SmsOptIn { get; set; }
+    public decimal OutstandingAmountJod { get; set; }
+    public decimal UnappliedCreditJod { get; set; }
     public decimal OverdueAmountJod { get; set; }
     public int OverdueBillCount { get; set; }
 }
