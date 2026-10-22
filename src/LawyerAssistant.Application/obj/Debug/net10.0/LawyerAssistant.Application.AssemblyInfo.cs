@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("LawyerAssistant.Application")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+2734cbb54e812b499ffae2999aa1db1f98ef3662")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+071a43a1df65b416b2117997083ca3d8b90af0ef")]
 [assembly: System.Reflection.AssemblyProductAttribute("LawyerAssistant.Application")]
 [assembly: System.Reflection.AssemblyTitleAttribute("LawyerAssistant.Application")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
