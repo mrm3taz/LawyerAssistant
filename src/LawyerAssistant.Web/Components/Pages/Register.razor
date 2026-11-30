@@ -58,6 +58,11 @@
             _error = L["Validation.Required"];
             return;
         }
+        if (!EmailValidation.IsValid(_email))
+        {
+            _error = L["Validation.Email"];
+            return;
+        }
         if (_password != _confirm)
         {
             _error = L["Auth.PasswordMismatch"];

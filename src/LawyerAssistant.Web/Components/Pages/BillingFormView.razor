@@ -1,0 +1,163 @@
+@page "/billing/{Id:guid}"
+@inject ApiClient Api
+@inject Localizer L
+@inject TokenAuthStateProvider Auth
+@inject IJSRuntime Js
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject NavigationManager Nav
+
+<PageTitle>@(_form?.Number ?? L["Billing.Title"]) - @L["App.Title"]</PageTitle>
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+@if (_loading) { <MudProgressLinear Indeterminate="true" /> }
+else if (_form is not null)
+{
+    <div class="billing-screen-controls d-flex flex-wrap align-center gap-2 mb-4">
+        <MudButton Href="@BackUrl" Variant="Variant.Outlined">@L["Common.Back"]</MudButton>
+        <MudSpacer />
+        @if (IsStaff && !_form.Published)
+        {
+            <MudButton Href="@($"/billing/{_form.Id}/edit")" StartIcon="@Icons.Material.Filled.Edit" Variant="Variant.Outlined">@L["Common.Edit"]</MudButton>
+            <MudButton Disabled="_busy" OnClick="PublishAsync" Color="Color.Secondary" Variant="Variant.Filled">@L["Billing.Publish"]</MudButton>
+        }
+        @if (_form.CanDelete)
+        {
+            <MudButton Disabled="_busy" OnClick="DeleteAsync" Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Delete">@L["Common.Delete"]</MudButton>
+        }
+        <MudButton OnClick="PrintAsync" StartIcon="@Icons.Material.Filled.Print" Color="Color.Primary" Variant="Variant.Filled">@L["Billing.Print"]</MudButton>
+    </div>
+    @if (!_form.Published)
+    {
+        <MudAlert Severity="Severity.Warning" Class="billing-screen-controls mb-3">@L["Billing.DraftNotice"]</MudAlert>
+    }
+    else if (IsStaff)
+    {
+        <MudPaper Class="billing-screen-controls pa-3 mb-3">
+            <MudText Typo="Typo.subtitle1">@L["Billing.Delivery"]</MudText>
+            <MudText Typo="Typo.body2">@(_form.TenantId.HasValue ? L["Tenant.PortalHelp"] : L["Billing.PortalHelp"])</MudText>
+            <MudCheckBox T="bool" @bind-Value="_confirmEmail" Label="@(_form.TenantId.HasValue ? L["Tenant.EmailConsent"] : L["Billing.EmailConsent"])" Class="mt-2" />
+            <MudButton Disabled="@(_busy || !_confirmEmail)" OnClick="EmailAsync" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Email">@L["Billing.Email"]</MudButton>
+            @if (_form.EmailedAtUtc is not null)
+            {
+                <MudText Typo="Typo.caption" Class="d-block mt-2">@L["Billing.EmailedOn"]: @(_form.EmailedAtUtc.Value.ToString("yyyy-MM-dd HH:mm")) UTC</MudText>
+            }
+        </MudPaper>
+    }
+    <section class="billing-print-area" dir="@(L.IsRtl ? "rtl" : "ltr")">
+        <article class="billing-sheet">
+            <header class="bill-letterhead">
+                <div class="bill-office" dir="@(L.IsRtl ? "rtl" : "ltr")">
+                    <div class="bill-office-title">@(L.IsRtl ? _form.Branding.OfficeNameAr : _form.Branding.OfficeNameEn)</div>
+                    <div class="bill-office-address">@(L.IsRtl ? _form.Branding.AddressAr : _form.Branding.AddressEn)</div>
+                    @if (!string.IsNullOrWhiteSpace(_form.Branding.Phone)) { <div>@_form.Branding.Phone</div> }
+                    @if (!string.IsNullOrWhiteSpace(_form.Branding.Email)) { <div>@_form.Branding.Email</div> }
+                </div>
+                <div class="bill-logo-area">
+                    @if (!string.IsNullOrWhiteSpace(_form.Branding.LogoDataUrl))
+                    {
+                        <img class="bill-logo" src="@_form.Branding.LogoDataUrl" alt="Office logo" />
+                    }
+                    else { <span class="bill-scales">⚖</span> }
+                </div>
+                <div class="bill-lawyer" dir="@(L.IsRtl ? "rtl" : "ltr")">
+                    <div class="bill-lawyer-role">@L["Billing.LawyerTitle"]</div>
+                    <div class="bill-lawyer-name">@(L.IsRtl ? _form.Branding.LawyerNameAr : _form.Branding.LawyerNameEn)</div>
+                    @if (!string.IsNullOrWhiteSpace(_form.Branding.NationalId))
+                    { <div class="bill-national">@L["Client.NationalId"]: @_form.Branding.NationalId</div> }
+                </div>
+            </header>
+            <div class="bill-meta">
+                <div><strong>@L["Billing.Number"]:</strong> @_form.Number</div>
+                <div><strong>@L["Billing.Date"]:</strong> @_form.CreatedAtUtc.ToString("yyyy/MM/dd")</div>
+            </div>
+            <div class="bill-document-title">@TemplateName</div>
+            <div class="bill-case-bar">
+                @if (_form.TenantId.HasValue)
+                {
+                    <div><strong>@L["Tenant.Lessor"]:</strong> @_form.ClientName</div>
+                    <div><strong>@L["Tenant.Name"]:</strong> @_form.TenantName</div>
+                }
+                else
+                {
+                    <div><strong>@L["Billing.Client"]:</strong> @_form.ClientName</div>
+                    <div><strong>@L["Billing.Case"]:</strong> @_form.CaseNumber</div>
+                }
+            </div>
+            @if (Template is not null)
+            {
+                <div class="bill-fields">
+                    @foreach (var field in Template.Fields)
+                    {
+                        <div class="bill-field" @key="field.Key">
+                            <div class="bill-field-label">@(L.IsRtl ? field.Ar : field.En)</div>
+                            <div class="bill-field-value">@ValueOf(field.Key)</div>
+                        </div>
+                    }
+                </div>
+            }
+            <div class="bill-signatures">
+                <div>@L["Billing.Signature"] <span>_____________________</span></div>
+                <div>@L["Billing.Stamp"] <span>_____________________</span></div>
+            </div>
+            <div class="bill-footer">@L["Billing.Generated"] · @_form.Number</div>
+        </article>
+    </section>
+}
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private BillingFormDto? _form;
+    private bool _loading = true;
+    private bool _busy;
+    private bool _confirmEmail;
+    private string? _error;
+    private bool IsStaff => Auth.IsAdmin || Auth.IsInRole("Lawyer");
+    private string BackUrl => _form?.TenantId is { } tid
+        ? (IsStaff ? $"/tenants/{tid}" : "/my-rentals")
+        : "/billing";
+    private BillingTemplate? Template => BillingTemplates.Find(_form?.TemplateKey);
+    private string TemplateName => Template is null ? "" : (L.IsRtl ? Template.Ar : Template.En);
+    private string ValueOf(string key) => _form?.Fields.TryGetValue(key, out var v) == true ? v : "";
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        var r = await Api.GetAsync<BillingFormDto>($"api/billing/{Id}");
+        if (r.Ok) _form = r.Value;
+        else _error = r.Error;
+        _loading = false;
+    }
+    private async Task PublishAsync()
+    {
+        _busy = true; _error = null;
+        var r = await Api.PostAsync($"api/billing/{Id}/publish", null);
+        if (r.Ok) { Snackbar.Add(L["Billing.Published"], Severity.Success); await LoadAsync(); }
+        else _error = r.Error;
+        _busy = false;
+    }
+    private async Task EmailAsync()
+    {
+        if (!_confirmEmail) return;
+        _busy = true; _error = null;
+        var r = await Api.PostAsync($"api/billing/{Id}/email", null);
+        if (r.Ok) { Snackbar.Add(L["Billing.EmailSent"], Severity.Success); _confirmEmail = false; await LoadAsync(); }
+        else _error = r.Error;
+        _busy = false;
+    }
+    private async Task DeleteAsync()
+    {
+        if (_form is null || !_form.CanDelete) return;
+        var yes = await Dialogs.ShowMessageBoxAsync(L["Common.ConfirmDelete"], L["Billing.DeleteConfirm"],
+            yesText: L["Common.Delete"], cancelText: L["Common.Cancel"]);
+        if (yes != true) return;
+        _busy = true;
+        var r = await Api.DeleteAsync($"api/billing/{_form.Id}");
+        if (r.Ok)
+        {
+            Snackbar.Add(L["Common.Deleted"], Severity.Success);
+            Nav.NavigateTo(_form.TenantId.HasValue && IsStaff ? $"/tenants/{_form.TenantId}" : "/billing");
+        }
+        else _error = r.Error;
+        _busy = false;
+    }
+    private async Task PrintAsync() => await Js.InvokeVoidAsync("laPrintBilling");
+}

@@ -1,0 +1,63 @@
+@page "/tenants/new"
+@page "/tenants/{Id:guid}/edit"
+@attribute [Authorize(Roles = "Admin,Lawyer")]
+@inject ApiClient Api
+@inject Localizer L
+@inject NavigationManager Nav
+
+<PageTitle>@(Id == Guid.Empty ? L["Tenant.New"] : L["Tenant.Edit"])</PageTitle>
+<MudText Typo="Typo.h4" Class="mb-4">@(Id == Guid.Empty ? L["Tenant.New"] : L["Tenant.Edit"])</MudText>
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+@if (_loading) { <MudProgressLinear Indeterminate="true" /> }
+else
+{
+    <MudPaper Class="pa-5">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="6"><MudTextField T="string" @bind-Value="_name" Required="true" Label="@L["Tenant.Name"]" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="6"><MudTextField T="string" @bind-Value="_email" InputType="InputType.Email" Label="@L["Client.Email"]" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="6"><MudTextField T="string" @bind-Value="_phone" Label="@L["Client.Phone"]" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="6"><MudTextField T="string" @bind-Value="_nationalId" Label="@L["Client.NationalId"]" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12"><MudTextField T="string" @bind-Value="_address" Label="@L["Tenant.Address"]" Lines="2" Variant="Variant.Outlined" /></MudItem>
+        </MudGrid>
+        <div class="d-flex justify-end gap-2 mt-4">
+            <MudButton Href="/tenants" Variant="Variant.Outlined">@L["Common.Cancel"]</MudButton>
+            <MudButton OnClick="SaveAsync" Disabled="_busy" Color="Color.Primary" Variant="Variant.Filled">@L["Common.Save"]</MudButton>
+        </div>
+    </MudPaper>
+}
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private string _name = "", _email = "", _phone = "", _nationalId = "", _address = "";
+    private bool _busy, _loading;
+    private string? _error;
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = Id != Guid.Empty;
+        _error = null;
+        if (Id != Guid.Empty)
+        {
+            var r = await Api.GetAsync<TenantDto>($"api/tenants/{Id}");
+            if (r.Ok && r.Value is { } t)
+            { _name = t.FullName; _email = t.Email ?? ""; _phone = t.Phone ?? ""; _nationalId = t.NationalId ?? ""; _address = t.Address ?? ""; }
+            else _error = r.Error;
+        }
+        _loading = false;
+    }
+    private async Task SaveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_name)) { _error = L["Tenant.Name"]; return; }
+        _busy = true; _error = null;
+        var req = new TenantSaveRequest(_name, _email, _phone, _nationalId, _address);
+        if (Id != Guid.Empty)
+        {
+            var r = await Api.PutAsync($"api/tenants/{Id}", req);
+            if (r.Ok) Nav.NavigateTo($"/tenants/{Id}"); else _error = r.Error;
+        }
+        else
+        {
+            var r = await Api.PostAsync<IdResponse>("api/tenants", req);
+            if (r.Ok && r.Value is not null) Nav.NavigateTo($"/tenants/{r.Value.Id}"); else _error = r.Error;
+        }
+        _busy = false;
+    }
+}

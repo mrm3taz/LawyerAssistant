@@ -1,0 +1,61 @@
+@page "/tenants"
+@attribute [Authorize(Roles = "Admin,Lawyer")]
+@inject ApiClient Api
+@inject Localizer L
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>@L["Tenant.Title"]</PageTitle>
+<div class="d-flex flex-wrap align-center gap-3 mb-4">
+    <div>
+        <MudText Typo="Typo.h4">@L["Tenant.Title"]</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">@L["Tenant.Intro"]</MudText>
+    </div>
+    <MudSpacer />
+    <MudButton Href="/tenants/new" Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add">@L["Tenant.New"]</MudButton>
+</div>
+@if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
+<MudPaper Class="pa-3">
+    <MudTable Items="_tenants" Dense="true" Hover="true" Loading="_loading" Filter="Filter">
+        <ToolBarContent><MudTextField @bind-Value="_search" Placeholder="@L["Client.SearchHint"]" Immediate="true" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" /></ToolBarContent>
+        <HeaderContent>
+            <MudTh>@L["Tenant.Name"]</MudTh><MudTh>@L["Client.Email"]</MudTh><MudTh>@L["Client.Phone"]</MudTh><MudTh>@L["Billing.Status"]</MudTh><MudTh>@L["Common.Actions"]</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><MudLink Href="@($"/tenants/{context.Id}")">@context.FullName</MudLink></MudTd>
+            <MudTd>@context.Email</MudTd><MudTd>@context.Phone</MudTd>
+            <MudTd>@(context.PortalLinked ? L["Tenant.Linked"] : L["Tenant.NotLinked"])</MudTd>
+            <MudTd>
+                <MudButton Href="@($"/tenants/{context.Id}")" Variant="Variant.Text" Size="Size.Small">@L["Billing.View"]</MudButton>
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteAsync(context))" />
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">@L["Common.NoData"]</MudText></NoRecordsContent>
+    </MudTable>
+</MudPaper>
+@code {
+    private List<TenantDto> _tenants = new();
+    private bool _loading = true;
+    private string _search = "";
+    private string? _error;
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var r = await Api.GetAsync<List<TenantDto>>("api/tenants");
+        if (r.Ok) _tenants = r.Value ?? new(); else _error = r.Error;
+        _loading = false;
+    }
+    private bool Filter(TenantDto t) => string.IsNullOrWhiteSpace(_search) ||
+        t.FullName.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+        (t.Email?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false);
+    private async Task DeleteAsync(TenantDto tenant)
+    {
+        var yes = await Dialogs.ShowMessageBoxAsync(L["Common.ConfirmDelete"], tenant.FullName,
+            yesText: L["Common.Delete"], cancelText: L["Common.Cancel"]);
+        if (yes != true) return;
+        var r = await Api.DeleteAsync($"api/tenants/{tenant.Id}");
+        if (!r.Ok) Snackbar.Add(r.Error ?? L["Common.Error"], Severity.Error);
+        else { Snackbar.Add(L["Common.Deleted"], Severity.Success); await LoadAsync(); }
+    }
+}

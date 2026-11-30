@@ -1,0 +1,85 @@
+@page "/billing"
+@inject ApiClient Api
+@inject Localizer L
+@inject TokenAuthStateProvider Auth
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>@L["Billing.Title"] - @L["App.Title"]</PageTitle>
+<div class="d-flex flex-wrap align-center gap-3 mb-4">
+    <div>
+        <MudText Typo="Typo.h4" Class="page-title">@L["Billing.Title"]</MudText>
+        <MudText Color="Color.Secondary" Typo="Typo.body2">@L["Billing.Intro"]</MudText>
+    </div>
+    <MudSpacer />
+    @if (IsStaff)
+    {
+        <MudButton Href="/billing/letterhead" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Settings">@L["Billing.Letterhead"]</MudButton>
+        <MudButton Href="/billing/new" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">@L["Billing.Create"]</MudButton>
+    }
+</div>
+@if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
+<MudPaper Class="pa-3" Elevation="1">
+    <MudTable Items="_forms" Loading="_loading" Hover="true" Dense="true">
+        <HeaderContent>
+            <MudTh>@L["Billing.Number"]</MudTh>
+            <MudTh>@L["Billing.Type"]</MudTh>
+            <MudTh>@L["Case.Number"] / @L["Tenant.Name"]</MudTh>
+            <MudTh>@L["Case.Client"]</MudTh>
+            <MudTh>@L["Billing.Status"]</MudTh>
+            <MudTh>@L["Billing.Actions"]</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><MudLink Href="@($"/billing/{context.Id}")">@context.Number</MudLink></MudTd>
+            <MudTd>@TypeName(context.TemplateKey)</MudTd>
+            <MudTd>@(context.TenantId.HasValue ? context.TenantName : context.CaseNumber)</MudTd>
+            <MudTd>@context.ClientName</MudTd>
+            <MudTd>@(context.Published ? (context.TenantId.HasValue ? L["Tenant.Published"] : L["Billing.Published"]) : L["Billing.Draft"])</MudTd>
+            <MudTd>
+                <MudButton Href="@($"/billing/{context.Id}")" Size="Size.Small" Variant="Variant.Text">@L["Billing.View"]</MudButton>
+                @if (IsStaff && !context.Published)
+                {
+                    <MudButton Href="@($"/billing/{context.Id}/edit")" Size="Size.Small" Variant="Variant.Text">@L["Common.Edit"]</MudButton>
+                }
+                @if (context.CanDelete)
+                {
+                    <MudIconButton Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Filled.Delete" OnClick="@(() => DeleteAsync(context))" />
+                }
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="pa-4">@L["Billing.None"]</MudText></NoRecordsContent>
+        <PagerContent><MudTablePager PageSizeOptions="new int[]{10,20,50}" /></PagerContent>
+    </MudTable>
+</MudPaper>
+@code {
+    private List<BillingFormDto> _forms = new();
+    private bool _loading = true;
+    private string? _error;
+    private bool IsStaff => Auth.IsAdmin || Auth.IsInRole("Lawyer");
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Api.GetAsync<List<BillingFormDto>>("api/billing");
+        if (result.Ok) _forms = result.Value ?? new();
+        else _error = result.Error;
+        _loading = false;
+    }
+    private async Task DeleteAsync(BillingFormDto form)
+    {
+        var yes = await Dialogs.ShowMessageBoxAsync(L["Common.ConfirmDelete"], L["Billing.DeleteConfirm"],
+            yesText: L["Common.Delete"], cancelText: L["Common.Cancel"]);
+        if (yes != true) return;
+        var r = await Api.DeleteAsync($"api/billing/{form.Id}");
+        if (!r.Ok) Snackbar.Add(r.Error ?? L["Common.Error"], Severity.Error);
+        else
+        {
+            Snackbar.Add(L["Common.Deleted"], Severity.Success);
+            var next = await Api.GetAsync<List<BillingFormDto>>("api/billing");
+            if (next.Ok) _forms = next.Value ?? new();
+        }
+    }
+    private string TypeName(string type)
+    {
+        var t = BillingTemplates.Find(type);
+        return t is null ? type : (L.IsRtl ? t.Ar : t.En);
+    }
+}

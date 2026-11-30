@@ -1,0 +1,171 @@
+@page "/billing/new"
+@page "/billing/{Id:guid}/edit"
+@page "/tenants/{TenantId:guid}/lease/new"
+@page "/tenants/{TenantId:guid}/billing/new"
+@attribute [Authorize(Roles = "Admin,Lawyer")]
+@inject ApiClient Api
+@inject Localizer L
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>@L["Billing.Create"] - @L["App.Title"]</PageTitle>
+<MudText Typo="Typo.h4" Class="page-title mb-3">@(_editing ? L["Billing.EditDraft"] : L["Billing.Create"])</MudText>
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert> }
+@if (_loading) { <MudProgressLinear Indeterminate="true" /> }
+else
+{
+    <MudPaper Class="pa-5" Elevation="1">
+        <MudGrid Spacing="3">
+            @if (_tenantId == Guid.Empty)
+            {
+            <MudItem xs="12" md="6">
+                <MudSelect T="Guid" @bind-Value="_caseId" Label="@L["Billing.Case"]" Variant="Variant.Outlined" Disabled="_editing" Required="true">
+                    @foreach (var c in _cases)
+                    {
+                        <MudSelectItem Value="@c.Id">@c.CaseNumber — @c.ClientName</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            }
+            else
+            {
+                <MudItem xs="12" md="6">
+                    <MudTextField T="string" Value="@(_tenant?.FullName)" Label="@L["Tenant.Name"]" ReadOnly="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="Guid" @bind-Value="_lessorId" Label="@L["Tenant.Lessor"]" Disabled="_editing" Required="true" Variant="Variant.Outlined">
+                        @foreach (var c in _lessors)
+                        {
+                            <MudSelectItem Value="@c.Id">@c.FullName</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="FillParties">@L["Tenant.Lessor"] / @L["Tenant.Name"]</MudButton>
+                </MudItem>
+            }
+            <MudItem xs="12" md="6">
+                <MudSelect T="string" Value="@_templateKey" ValueChanged="OnTemplateChanged" Label="@L["Billing.Type"]" Variant="Variant.Outlined" Disabled="_editing" Required="true">
+                    @foreach (var t in BillingTemplates.All)
+                    {
+                        <MudSelectItem Value="@t.Key">@(L.IsRtl ? t.Ar : t.En)</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+        </MudGrid>
+        @if (Template is not null)
+        {
+            <MudDivider Class="my-4" />
+            <MudText Typo="Typo.h6" Class="mb-3">@(L.IsRtl ? Template.Ar : Template.En)</MudText>
+            <MudGrid Spacing="3">
+                @foreach (var field in Template.Fields)
+                {
+                    <MudItem xs="12" md="@(field.Kind == "multiline" ? 12 : 6)" @key="field.Key">
+                        <MudTextField T="string" Value="@FieldValue(field.Key)"
+                            ValueChanged="@((string value) => SetField(field.Key, value))"
+                            Label="@((L.IsRtl ? field.Ar : field.En) + (field.Required ? " *" : ""))"
+                            Lines="@(field.Kind == "multiline" ? 3 : 1)" Variant="Variant.Outlined" FullWidth="true" />
+                    </MudItem>
+                }
+            </MudGrid>
+            <MudText Typo="Typo.caption" Class="mt-3 d-block">@L["Billing.ReviewLegal"]</MudText>
+        }
+        <div class="d-flex justify-end gap-3 mt-5">
+            <MudButton Href="@(_tenantId == Guid.Empty ? "/billing" : $"/tenants/{_tenantId}")" Variant="Variant.Outlined">@L["Common.Back"]</MudButton>
+            <MudButton Disabled="_busy" OnClick="SaveAsync" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save">@L["Billing.SaveDraft"]</MudButton>
+        </div>
+    </MudPaper>
+}
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [Parameter] public Guid TenantId { get; set; }
+    private Guid _tenantId;
+    private Guid _lessorId;
+    private TenantDto? _tenant;
+    private List<ClientDto> _lessors = new();
+    private bool _editing => Id != Guid.Empty;
+    private List<CaseListItemDto> _cases = new();
+    private Guid _caseId;
+    private string _templateKey = "CashReceipt";
+    private Dictionary<string,string> _fields = new();
+    private bool _busy;
+    private bool _loading = true;
+    private string? _error;
+    private BillingTemplate? Template => BillingTemplates.Find(_templateKey);
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true; _error = null;
+        _tenantId = TenantId;
+        if (!_editing)
+        {
+            _caseId = Guid.Empty; _lessorId = Guid.Empty;
+            _fields = new(); _templateKey = _tenantId != Guid.Empty && Nav.Uri.Contains("/lease/new", StringComparison.OrdinalIgnoreCase)
+                ? "LeaseAgreement" : "CashReceipt";
+        }
+        var lessors = await Api.GetAsync<List<ClientDto>>("api/clients");
+        if (lessors.Ok) _lessors = lessors.Value ?? new(); else _error = lessors.Error;
+        if (_tenantId != Guid.Empty) await LoadTenantAsync();
+        var cases = await Api.GetAsync<List<CaseListItemDto>>("api/cases");
+        if (cases.Ok) _cases = cases.Value ?? new();
+        else _error = cases.Error;
+        if (_editing)
+        {
+            var result = await Api.GetAsync<BillingFormDto>($"api/billing/{Id}");
+            if (result.Ok && result.Value is { } form)
+            {
+                if (form.Published) { Nav.NavigateTo($"/billing/{Id}"); return; }
+                _caseId = form.CaseId; _tenantId = form.TenantId ?? Guid.Empty;
+                _lessorId = form.LessorClientId ?? Guid.Empty;
+                if (_tenantId != Guid.Empty) await LoadTenantAsync();
+                _templateKey = form.TemplateKey; _fields = form.Fields;
+            }
+            else _error = result.Error;
+        }
+        _loading = false;
+    }
+    private async Task LoadTenantAsync()
+    {
+        var t = await Api.GetAsync<TenantDto>($"api/tenants/{_tenantId}");
+        if (t.Ok) _tenant = t.Value; else _error = t.Error;
+        _templateKey = "LeaseAgreement";
+    }
+    private void FillParties()
+    {
+        var client = _lessors.FirstOrDefault(c => c.Id == _lessorId);
+        if (client is not null && !_fields.ContainsKey("landlord"))
+            _fields["landlord"] = client.FullName + (string.IsNullOrWhiteSpace(client.NationalId) ? "" : " — " + client.NationalId);
+        if (_tenant is not null && !_fields.ContainsKey("tenant"))
+            _fields["tenant"] = _tenant.FullName + (string.IsNullOrWhiteSpace(_tenant.NationalId) ? "" : " — " + _tenant.NationalId);
+    }
+    private void OnTemplateChanged(string templateKey)
+    {
+        if (_editing || _templateKey == templateKey) return;
+        _templateKey = templateKey;
+        _fields.Clear();
+    }
+    private string FieldValue(string key) => _fields.TryGetValue(key, out var v) ? v : "";
+    private void SetField(string key, string value) => _fields[key] = value;
+    private async Task SaveAsync()
+    {
+        _error = null;
+        if ((_tenantId == Guid.Empty && _caseId == Guid.Empty) ||
+            (_tenantId != Guid.Empty && _lessorId == Guid.Empty) || Template is null)
+        { _error = L["Billing.SelectCase"]; return; }
+        if (_tenantId != Guid.Empty) FillParties();
+        _busy = true;
+        var req = new BillingSaveRequest(_tenantId == Guid.Empty ? _caseId : Guid.Empty,
+            _templateKey, new(_fields), _tenantId == Guid.Empty ? null : _tenantId,
+            _tenantId == Guid.Empty ? null : _lessorId);
+        if (_editing)
+        {
+            var result = await Api.PutAsync($"api/billing/{Id}", req);
+            if (result.Ok) Nav.NavigateTo($"/billing/{Id}");
+            else _error = result.Error;
+        }
+        else
+        {
+            var result = await Api.PostAsync<IdResponse>("api/billing", req);
+            if (result.Ok && result.Value is not null) Nav.NavigateTo($"/billing/{result.Value.Id}");
+            else _error = result.Error;
+        }
+        _busy = false;
+    }
+}

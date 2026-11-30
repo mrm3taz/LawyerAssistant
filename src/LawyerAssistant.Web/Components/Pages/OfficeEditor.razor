@@ -1,0 +1,70 @@
+@page "/documents/{DocumentId:guid}/edit"
+@inject ApiClient Api
+@inject Localizer L
+@inject IJSRuntime Js
+
+<PageTitle>@L["Office.Edit"] - @L["App.Title"]</PageTitle>
+<div class="d-flex justify-space-between align-center mb-3">
+    <MudText Typo="Typo.h5">@L["Office.Edit"]</MudText>
+    <MudButton Href="/cases" Variant="Variant.Outlined">@L["Common.Back"]</MudButton>
+</div>
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+}
+else if (_session is null)
+{
+    <MudProgressLinear Indeterminate="true" />
+}
+else
+{
+    <MudAlert Severity="Severity.Info" Class="mb-2">@L["Office.VersionHelp"]</MudAlert>
+    @if (_tunnelEditor)
+    {
+        
+        @* Submit the WOPI token using POST, not as a URL query parameter.
+           A native form also preserves the user's click gesture and avoids popup blockers. *@
+        <form method="post" action="@_session.EditorUrl" target="_blank" rel="noopener noreferrer">
+            <input type="hidden" name="access_token" value="@_session.AccessToken" />
+            <input type="hidden" name="access_token_ttl" value="@_session.AccessTokenTtl" />
+            <button type="submit" class="mud-button-root mud-button mud-button-filled mud-button-filled-primary pa-3" style="cursor:pointer">
+                Open Office editor in a new tab
+            </button>
+        </form>
+    }
+    else
+    {
+        <iframe id="officeFrame" name="officeFrame" title="@L["Office.Edit"]"
+                style="width:100%;height:77vh;border:1px solid var(--mud-palette-lines-default);border-radius:6px"></iframe>
+    }
+}
+
+@code {
+    [Parameter] public Guid DocumentId { get; set; }
+    private OfficeSessionDto? _session;
+    private string? _error;
+    private bool _loaded;
+    private bool _tunnelEditor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _session = null; _loaded = false; _error = null; _tunnelEditor = false;
+        var result = await Api.GetAsync<OfficeSessionDto>($"api/documents/{DocumentId}/office");
+        if (result.Ok)
+        {
+            _session = result.Value;
+            _tunnelEditor = _session is not null &&
+                Uri.TryCreate(_session.EditorUrl, UriKind.Absolute, out var editorUri) &&
+                editorUri.Host.EndsWith(".devtunnels.ms", StringComparison.OrdinalIgnoreCase);
+        }
+        else _error = result.Error ?? L["Common.Error"];
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_loaded || _session is null || _tunnelEditor) return;
+        _loaded = true;
+        await Js.InvokeVoidAsync("laOpenOfficeEditor", "officeFrame", _session.EditorUrl,
+            _session.AccessToken, _session.AccessTokenTtl);
+    }
+}

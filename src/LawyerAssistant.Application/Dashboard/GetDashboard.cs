@@ -34,19 +34,38 @@ public class GetDashboardHandler(IAppDbContext db, ICurrentUser user)
 
         var visibleIds = db.Cases.VisibleTo(user).Select(c => c.Id);
         var now = DateTime.UtcNow;
+        var isStaff = user.IsStaff();
+        var deadlineTotal = await db.Deadlines.AsNoTracking()
+            .CountAsync(d => !d.IsCompleted && d.DueAtUtc >= now && visibleIds.Contains(d.CaseId), ct);
+        var noteTotal = await db.CaseNotes.AsNoTracking()
+            .CountAsync(n => n.ScheduledForUtc != null && n.ScheduledForUtc >= now &&
+                visibleIds.Contains(n.CaseId) && (isStaff || n.IsSharedWithClient), ct);
         var deadlines = await db.Deadlines.AsNoTracking()
             .Where(d => !d.IsCompleted && d.DueAtUtc >= now && visibleIds.Contains(d.CaseId))
             .OrderBy(d => d.DueAtUtc)
-            .Take(5)
-            .Select(d => new { d.Id, d.CaseId, CaseNumber = d.Case.CaseNumber, d.Title, d.DueAtUtc })
+            .Take(10)
+            .Select(d => new UpcomingDeadlineDto(d.Id, d.CaseId, d.Case.CaseNumber, d.Title, d.DueAtUtc))
             .ToListAsync(ct);
 
+        // A dated case note is an actionable scheduling item, not only a comment.
+        // Clients may see only notes their lawyers explicitly shared.
+        var scheduledNotes = await db.CaseNotes.AsNoTracking()
+            .Where(n => n.ScheduledForUtc != null && n.ScheduledForUtc >= now
+                && visibleIds.Contains(n.CaseId) && (isStaff || n.IsSharedWithClient))
+            .OrderBy(n => n.ScheduledForUtc)
+            .Take(10)
+            .Select(n => new UpcomingDeadlineDto(n.Id, n.CaseId, n.Case.CaseNumber,
+                n.Text, n.ScheduledForUtc!.Value))
+            .ToListAsync(ct);
+
+        var upcoming = deadlines.Concat(scheduledNotes).OrderBy(d => d.DueAtUtc).Take(5).ToList();
         return new DashboardDto(
             totalClients,
             totalCases,
             activeCases,
+            deadlineTotal + noteTotal,
             byStatus.Select(x => new StatusCountDto(x.Status.ToString(), x.Count)).ToList(),
             recent.Select(r => r.ToDto()).ToList(),
-            deadlines.Select(d => new UpcomingDeadlineDto(d.Id, d.CaseId, d.CaseNumber, d.Title, d.DueAtUtc)).ToList());
+            upcoming);
     }
 }

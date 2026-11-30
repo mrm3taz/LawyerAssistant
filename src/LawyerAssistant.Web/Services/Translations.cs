@@ -59,7 +59,7 @@ public static class Translations
         ["Auth.ConfirmPassword"] = ("Confirm password", "تأكيد كلمة المرور"),
         ["Auth.PasswordMismatch"] = ("The passwords do not match.", "كلمتا المرور غير متطابقتين."),
         ["Auth.PasswordHint"] = ("At least 10 characters with upper and lower case letters, a number and a symbol.", "10 أحرف على الأقل مع أحرف كبيرة وصغيرة ورقم ورمز."),
-        ["Auth.SignupDone"] = ("Account created. An administrator must approve it and assign your role before you can use the system.", "تم إنشاء الحساب. يجب أن يوافق المسؤول ويحدد صلاحيتك قبل أن تتمكن من استخدام النظام."),
+        ["Auth.SignupDone"] = ("Your client account is ready. Sign in; a lawyer can then grant you access to your case.", "حساب العميل جاهز. سجّل الدخول ويمكن للمحامي منحك الوصول إلى قضيتك."),
         ["Auth.PendingTitle"] = ("Waiting for approval", "بانتظار الموافقة"),
         ["Auth.PendingText"] = ("Your account has been created but has no role yet. Please contact the administrator, then sign out and sign in again.", "تم إنشاء حسابك ولكن لم يتم تحديد صلاحية له بعد. يرجى التواصل مع المسؤول ثم تسجيل الخروج والدخول مجددًا."),
 
@@ -75,7 +75,7 @@ public static class Translations
         ["Users.Role"] = ("Role", "الصلاحية"),
         ["Users.Active"] = ("Active", "نشط"),
         ["Users.Pending"] = ("Pending", "بانتظار الموافقة"),
-        ["Users.Info"] = ("People create their own account on the Create an account page. New accounts appear here as Pending. Choose a role to approve them: Lawyer for staff, Client for the firm's clients. A role change applies after the user signs out and in again.", "ينشئ الأشخاص حساباتهم بأنفسهم من صفحة إنشاء حساب. تظهر الحسابات الجديدة هنا بحالة بانتظار الموافقة. اختر الصلاحية للموافقة: محامٍ للموظفين، وعميل لعملاء المكتب. يسري تغيير الصلاحية بعد أن يسجّل المستخدم الخروج والدخول مجددًا."),
+        ["Users.Info"] = ("Public signups become Client accounts automatically. A case's responsible lawyer can grant them case access. Only administrators create or promote staff accounts.", "يسجل المستخدمون الجدد كعملاء تلقائيًا. يمكن للمحامي المسؤول منحهم الوصول إلى القضية. المدير وحده ينشئ حسابات الموظفين أو يرقّيهم."),
         ["Users.RoleChanged"] = ("Role updated. The user must sign out and in again for it to apply.", "تم تحديث الصلاحية. يجب على المستخدم تسجيل الخروج والدخول ليسري التغيير."),
         ["Users.Created"] = ("User created.", "تم إنشاء المستخدم."),
 
