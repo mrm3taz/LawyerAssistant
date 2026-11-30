@@ -10,7 +10,7 @@ public record UpdateCaseRequest(
     string? CourtCode = null,
     Guid? LawyerId = null);
 
-public record AddNoteRequest(string Text, bool ShareWithClient = false);
+public record AddNoteRequest(string Text, bool ShareWithClient = false, DateTime? ScheduledForUtc = null);
 
 public record AddCaseClientRequest(string Email);
 

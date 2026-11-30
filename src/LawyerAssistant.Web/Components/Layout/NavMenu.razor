@@ -9,6 +9,8 @@
 
     <MudNavLink Href="/cases" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Gavel">@L["Nav.Cases"]</MudNavLink>
 
+    <MudNavLink Href="/calendar" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Event">@L["Nav.Calendar"]</MudNavLink>
+
     <AuthorizeView Roles="Admin">
         <MudNavLink Href="/users" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.ManageAccounts">@L["Nav.Users"]</MudNavLink>
     </AuthorizeView>

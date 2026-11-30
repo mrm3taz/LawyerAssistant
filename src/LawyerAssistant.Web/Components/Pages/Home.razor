@@ -23,17 +23,17 @@ else if (_data is not null)
         @if (IsStaff)
         {
             <MudItem xs="12" sm="6" md="3">
-                <StatCard Title="@L["Dashboard.TotalClients"]" Value="@_data.TotalClients.ToString()" Icon="@Icons.Material.Filled.People" />
+                <StatCard Title="@L["Dashboard.TotalClients"]" Value="@_data.TotalClients.ToString()" Icon="@Icons.Material.Filled.People" Href="/clients" />
             </MudItem>
         }
         <MudItem xs="12" sm="6" md="3">
-            <StatCard Title="@L["Dashboard.TotalCases"]" Value="@_data.TotalCases.ToString()" Icon="@Icons.Material.Filled.Gavel" />
+            <StatCard Title="@L["Dashboard.TotalCases"]" Value="@_data.TotalCases.ToString()" Icon="@Icons.Material.Filled.Gavel" Href="/cases" />
         </MudItem>
         <MudItem xs="12" sm="6" md="3">
-            <StatCard Title="@L["Dashboard.ActiveCases"]" Value="@_data.ActiveCases.ToString()" Icon="@Icons.Material.Filled.FolderOpen" />
+            <StatCard Title="@L["Dashboard.ActiveCases"]" Value="@_data.ActiveCases.ToString()" Icon="@Icons.Material.Filled.FolderOpen" Href="/cases?status=Open,InProgress" />
         </MudItem>
         <MudItem xs="12" sm="6" md="3">
-            <StatCard Title="@L["Dashboard.Upcoming"]" Value="@_data.UpcomingDeadlines.Count.ToString()" Icon="@Icons.Material.Filled.Event" />
+            <StatCard Title="@L["Dashboard.Upcoming"]" Value="@_data.UpcomingTotal.ToString()" Icon="@Icons.Material.Filled.Event" Href="/calendar" />
         </MudItem>
 
         <MudItem xs="12" md="5">
@@ -48,7 +48,7 @@ else if (_data is not null)
                     <div class="mb-3">
                         <div class="d-flex justify-space-between">
                             <MudText Typo="Typo.body2">@L["Status." + s.Status]</MudText>
-                            <MudText Typo="Typo.body2">@s.Count</MudText>
+                            <MudLink Href="@($"/cases?status={s.Status}")">@s.Count</MudLink>
                         </div>
                         <MudProgressLinear Value="@s.Count" Max="@Math.Max(_data.TotalCases, 1)" Color="Color.Secondary" Rounded="true" />
                     </div>

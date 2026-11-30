@@ -41,6 +41,12 @@
         await _form.ValidateAsync();
         if (!_form.IsValid) return;
 
+        if (!string.IsNullOrWhiteSpace(Model.Email) && !EmailValidation.IsValid(Model.Email))
+        {
+            _error = L["Validation.Email"];
+            return;
+        }
+
         _busy = true;
         _error = null;
 
@@ -59,4 +65,3 @@
         MudDialog.Close(DialogResult.Ok(true));
     }
 }
-

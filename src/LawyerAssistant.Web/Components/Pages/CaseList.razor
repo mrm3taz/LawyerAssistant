@@ -32,6 +32,7 @@
             <MudSelect T="string" @bind-Value="_statusFilter" Label="@L["Case.Status"]" Variant="Variant.Outlined"
                        Margin="Margin.Dense" Class="status-filter">
                 <MudSelectItem Value="@("")">@L["Common.All"]</MudSelectItem>
+                <MudSelectItem Value="@("Open,InProgress")">@L["Dashboard.ActiveCases"]</MudSelectItem>
                 @foreach (var s in CaseStatuses.All)
                 {
                     <MudSelectItem Value="@s">@L["Status." + s]</MudSelectItem>
@@ -78,6 +79,7 @@
 </MudPaper>
 
 @code {
+    [SupplyParameterFromQuery(Name = "status")] public string? StatusQuery { get; set; }
     private static readonly DialogOptions DialogOpts = new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
 
     private List<CaseListItemDto> _cases = new();
@@ -88,7 +90,11 @@
 
     private bool IsStaff => Auth.IsAdmin || Auth.IsInRole("Lawyer");
 
-    protected override async Task OnInitializedAsync() => await LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        _statusFilter = StatusQuery ?? "";
+        await LoadAsync();
+    }
 
     private async Task LoadAsync()
     {
@@ -106,7 +112,8 @@
 
     private bool MatchesFilter(CaseListItemDto c)
     {
-        if (!string.IsNullOrEmpty(_statusFilter) && c.Status != _statusFilter) return false;
+        if (!string.IsNullOrEmpty(_statusFilter) &&
+            !_statusFilter.Split(',', StringSplitOptions.TrimEntries).Contains(c.Status)) return false;
         if (string.IsNullOrWhiteSpace(_search)) return true;
 
         var s = _search.Trim();

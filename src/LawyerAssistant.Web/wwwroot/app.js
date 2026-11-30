@@ -17,3 +17,24 @@ window.laDownload = async function (fileName, contentStreamReference) {
     a.remove();
     URL.revokeObjectURL(url);
 };
+
+// CODE expects a POST to its editor action URL; never put the editing token in a query string.
+window.laOpenOfficeEditor = function (frameId, editorUrl, accessToken, tokenExpiry) {
+    const frame = document.getElementById(frameId);
+    if (!frame || !editorUrl || !accessToken) return;
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = editorUrl;
+    form.target = frame.name;
+    form.style.display = 'none';
+    for (const [name, value] of Object.entries({ access_token: accessToken, access_token_ttl: tokenExpiry })) {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = String(value);
+        form.appendChild(input);
+    }
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
+};

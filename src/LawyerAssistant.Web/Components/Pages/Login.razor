@@ -78,6 +78,12 @@
             return;
         }
 
+        if (!EmailValidation.IsValid(_email))
+        {
+            _error = L["Validation.Email"];
+            return;
+        }
+
         _busy = true;
         var result = await Api.LoginAsync(_email.Trim(), _password);
         _busy = false;

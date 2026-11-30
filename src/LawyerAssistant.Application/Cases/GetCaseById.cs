@@ -23,7 +23,7 @@ public class GetCaseByIdHandler(IAppDbContext db, ICurrentUser user, IUserDirect
                 Notes = x.Notes
                     .Where(n => staff || n.IsSharedWithClient)
                     .OrderByDescending(n => n.CreatedAtUtc)
-                    .Select(n => new { n.Id, n.Text, n.CreatedAtUtc, n.CreatedBy, n.IsSharedWithClient })
+                    .Select(n => new { n.Id, n.Text, n.CreatedAtUtc, n.CreatedBy, n.IsSharedWithClient, n.ScheduledForUtc })
                     .ToList(),
                 ClientUserIds = x.ClientAccesses.Select(a => a.UserId).ToList(),
                 LawyerUserIds = x.LawyerAccesses.Select(a => a.UserId).ToList()
@@ -58,7 +58,7 @@ public class GetCaseByIdHandler(IAppDbContext db, ICurrentUser user, IUserDirect
             c.Description, c.Status.ToString(),
             c.ClientId, c.ClientName, c.ResponsibleLawyerId, NameOf(c.ResponsibleLawyerId),
             c.Notes.Select(n => new CaseNoteDto(
-                n.Id, n.Text, n.CreatedAtUtc, n.CreatedBy, NameOf(n.CreatedBy), n.IsSharedWithClient)).ToList(),
+                n.Id, n.Text, n.CreatedAtUtc, n.CreatedBy, NameOf(n.CreatedBy), n.IsSharedWithClient, n.ScheduledForUtc)).ToList(),
             clientUsers,
             lawyerUsers);
     }

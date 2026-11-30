@@ -6,7 +6,8 @@ public record CaseNoteDto(
     DateTime CreatedAtUtc,
     Guid? AuthorId,
     string AuthorName,
-    bool IsSharedWithClient);
+    bool IsSharedWithClient,
+    DateTime? ScheduledForUtc);
 
 public record CaseClientUserDto(Guid UserId, string FullName, string Email);
 

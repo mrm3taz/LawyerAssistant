@@ -12,7 +12,7 @@ public static class IdentitySeeder
 {
     /// <summary>
     /// Creates the roles and the first admin. When migrate = true (development) it also applies
-    /// migrations and resets the admin to the configured password.
+    /// migrations. Existing credentials are never reset on application startup.
     /// </summary>
     public static async Task InitializeDatabaseAsync(this IServiceProvider services, bool migrate)
     {
@@ -30,6 +30,16 @@ public static class IdentitySeeder
                 await roleManager.CreateAsync(new IdentityRole<Guid>(role));
         }
 
+        var users = sp.GetRequiredService<UserManager<AppUser>>();
+        // Older public signups had no role and waited for admin approval. Migrate only
+        // active, unassigned accounts to the least-privileged Client role. This does
+        // NOT grant any case visibility; a lawyer must still invite each client.
+        foreach (var pending in await users.Users.Where(u => u.IsActive).ToListAsync())
+        {
+            if ((await users.GetRolesAsync(pending)).Count == 0)
+                await users.AddToRoleAsync(pending, Roles.Client);
+        }
+
         var cfg = sp.GetRequiredService<IConfiguration>();
         var email = cfg["Seed:AdminEmail"];
         var password = cfg["Seed:AdminPassword"];
@@ -39,7 +49,6 @@ public static class IdentitySeeder
             return;
         }
 
-        var users = sp.GetRequiredService<UserManager<AppUser>>();
         var admin = await users.FindByEmailAsync(email);
 
         if (admin is null)
@@ -52,19 +61,6 @@ public static class IdentitySeeder
 
             await users.AddToRoleAsync(admin, Roles.Admin);
             logger.LogInformation("Created admin user {Email}.", email);
-        }
-        else if (migrate)
-        {
-            admin.PasswordHash = users.PasswordHasher.HashPassword(admin, password);
-            admin.IsActive = true;
-            admin.LockoutEnd = null;
-            admin.AccessFailedCount = 0;
-            await users.UpdateAsync(admin);
-
-            if (!await users.IsInRoleAsync(admin, Roles.Admin))
-                await users.AddToRoleAsync(admin, Roles.Admin);
-
-            logger.LogInformation("Reset admin user {Email} to the configured password.", email);
         }
     }
 }
